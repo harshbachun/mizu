@@ -1,0 +1,13 @@
+{
+  "appId": "com.mizu.watercup",
+  "appName": "Mizu",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0d111b"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true
+    }
+  }
+}

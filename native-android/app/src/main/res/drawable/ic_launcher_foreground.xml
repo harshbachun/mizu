@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108dp canvas, art inside the 66dp safe zone (21..87) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- cup body -->
+    <path android:fillColor="#EEE5D5" android:strokeColor="#1B2233" android:strokeWidth="2"
+        android:pathData="M36,36 L72,36 L66.5,80 Q54,84 41.5,80 Z" />
+    <!-- navy band and vermilion line -->
+    <path android:fillColor="#1B2233" android:pathData="M36.9,43 L71.1,43 L70.5,47.5 L37.5,47.5 Z" />
+    <path android:fillColor="#E0603F" android:pathData="M36.4,39.3 L71.6,39.3 L71.4,40.6 L36.6,40.6 Z" />
+    <!-- water surface seen through the opening -->
+    <path android:fillColor="#6DB4E8" android:strokeColor="#1B2233" android:strokeWidth="2"
+        android:pathData="M36,36 A18,5.5 0 1,0 72,36 A18,5.5 0 1,0 36,36 Z" />
+    <path android:fillColor="#E9F8FF" android:pathData="M44,35.2 A6,1.4 0 1,0 56,35.2 A6,1.4 0 1,0 44,35.2 Z" />
+</vector>

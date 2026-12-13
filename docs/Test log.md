@@ -1,0 +1,442 @@
+# Test log: overnight run, 13 Dec 2026
+
+Unattended testing, bug fixing and optimisation on [[Mizu prototype]], 01:29–02:08. One hour was planned; it stopped about 20 minutes early once the remaining ideas were giving little. Nothing new was added; every change is a fix or a speed-up.
+
+*Later the same day: the canvas resolution change, a diagnostics log and the first real controller session are at the end, under [[#After the run]].*
+
+**Result:** 9 bugs fixed. A calm frame went from 37.5 ms to 8.4 ms. The median frame in the random driving soak went from 12.4 ms to 8.5 ms. 41 automated tests pass, plus `tsc` and the production build.
+
+## How to rerun
+```powershell
+npm test --prefix app
+```
+- 41 tests run headless in Node through Vite in about 30 s, with no new dependencies.
+- `npm test --prefix app -- spill` runs only the tests whose name contains "spill".
+- `node app/scripts/eval.mjs some-experiment.mjs` runs a one-off experiment against the real sources.
+
+## Bugs found and fixed
+| # | Bug | How it showed | Fix |
+|---|---|---|---|
+| 1 | Water left the cup with no spill event (v2) | The cup lost water with no drops and no "Spill" pill. The rim check and the spill detector sampled different radii. | Spill events now come from the rim cells that actually lose the water, in 72 angle bins. |
+| 2 | The crest clamp deleted water (v2) | Violent input shaved the crest off and that volume vanished. | Clamping now moves water around and never removes it. Only water over the rim leaves. |
+| 3 | Calibration landed as a jolt | When sampling finished, the offset switched on in one step and kicked the water. It could spill. | The offset eases in over 0.35 s. |
+| 4 | Drops falling back into the cup ran down the outside wall | A drop landing inside the opening turned into a runner on the outer wall. | It rejoins the water instead. |
+| 5 | Water drifted out of the cup on bumps | The water layer missed the head-bob shake, which reaches about 21 px on big bumps. | The water layer gets the same shake as the scene. |
+| 6 | Bottom card overflowed at large text sizes | At 125% text and above, speed and water % pushed out of the card. | Capped sizes. Checked at 16, 20, 24 and 28 px root size. |
+| 7 | Refill also reset the car | The Refill button sent a full reset, so the car dropped back to its start speed. | Refill only refills the cup; Space still resets everything. |
+| 8 | Reopening the dialog during its fade-out made it invisible but still modal | The old fade finished and hid the new dialog, which kept blocking every key with nothing on screen. Reproduced in the browser. | The fade-out no longer hides a dialog that reopened. Focus also returns to the right control. |
+| 9 | Console error on load | `navigator.vibrate` ran before the user had touched the page, and Chrome logs an error for that. | Haptics wait until the page has had a user interaction. |
+
+## Optimisations
+Measured in the preview pane. It refreshes at 240 Hz, so frame times come in steps of 4.17 ms (8.3 ms means 120 fps). A phone has 16.7 ms at 60 Hz or 8.3 ms at 120 Hz.
+
+| What | Before | After |
+|---|---|---|
+| Water physics step (v2) | 0.10 ms | 0.065 ms calm, 0.10 ms violent. The grid is built once as typed arrays, and substeps follow the deepest water present. |
+| Frame, calm water | 37.5 ms | 8.4 ms |
+| Water surface fills per frame | 147 | 17 calm, 31 sloshing. Painted in 8 depth bands, one fill per colour. |
+| Surface fill GPU time | ~2.3 ms | ~0.46 ms. Quads in the base colour are skipped unless the surface folds over itself on screen. |
+| See-through water body | ~0.45 ms | ~0.03 ms. One path, and the depth shading only covers the cup's box instead of the whole screen. |
+| Frame with 500 drops (the cap) | 16.7 ms | 12.3 ms. Drops are pre-rendered sprites; each half alone is back at the 8.4 ms baseline. |
+| Water over the lip | up to 72 strokes | at most 3 smooth arcs. It also looks better: one band instead of beads. |
+| g-meter redraws when steady | 60+ per second | 0 |
+| Per-frame garbage | drop lists, particle and pulse filters, a `Set` per poll without a controller | none of those |
+| Throwaway `[x, y]` arrays from the 3D→screen projection | 2,436 per frame | 99 per frame. Hot loops compute x and y directly. |
+
+The water layer was the biggest win. At the start, every surface quad was filled and stroked separately. Strokes alone cost about 12 ms of GPU time.
+
+**40 s random soak** (driving, crests, dips, model and view toggles, calibrations, refills):
+
+| | Median | p95 | p99 | Errors |
+|---|---|---|---|---|
+| Before | 12.4 ms | 16.6 ms | 20.8 ms | 0 |
+| Mid-run (drop sprites) | 12.4 ms | 12.6 ms | 16.7 ms | 0 |
+| Final (30 s, all changes) | **8.5 ms** | 12.6 ms | 16.8 ms | 0 |
+
+Both later runs reached the 500-drop cap, which the first did not, and still came out ahead. In the final run, driving holds 120 fps for most frames. Each later run had one isolated slow frame, 33 ms and 37 ms. Memory stayed flat at 13–16 MB.
+
+## Tests added
+- **Water, both models:** at rest; tilt in a corner; braking; violent input stays finite; reset; settle; water only leaves on steps that report a spill; 5 minutes of random driving stays finite, keeps under 500 drops and comes back to rest when parked.
+- **v2 physics:**
+  - mass conserved;
+  - slosh frequency ≈ 3.43 Hz;
+  - damping ratio 0.006–0.02;
+  - spill accounting and direction;
+  - the crest cap and floor clamp never create or delete water.
+- **Driving:** scenarios, and the technique itself: easing off the brake before the stop leaves less than a quarter of the slosh of an abrupt stop (0.03 cm vs 0.61 cm in the run).
+- **Vehicle, particles** (drops that fall back into the cup) **and calibration** (phases, no jump, no spill from the blend).
+- **Performance:** the v2 step stays under 0.5 ms.
+
+## Also checked
+- **Calibration flow, end to end:** tap → dialog → Calibrating → Calibrated → Steady.
+- **Low water in see-through mode:** the water at the bottom shows through the console.
+- **Fold fallback:** triggers on a steep peak, and the peak hides the surface behind it correctly.
+- **Phone-sized window (375×812):** fits.
+- **21 simulated minutes per model:** no NaN, mean surface drift 5e-8 cm.
+
+## Not verified
+- Real phone hardware. All input during the run was simulated.
+- ~~A real controller.~~ Used in a real session afterwards; see [[#First real session with a controller]]. Rumble isn't recorded in the log, so it is still unconfirmed.
+- The haptics guard before any user interaction. The preview pane keeps interaction state across reloads, so that path couldn't be reproduced.
+
+## Unresolved
+- **One slow frame (~21 ms) about every 1.06 s, even parked.** It happens only while the canvas draws, but no single part of the draw causes it. Ruled out:
+  - the app's timers (there are none);
+  - the speed text;
+  - garbage from the projection arrays (cut by 96%, no change);
+  - the 12 gradients a frame (caching them all changed nothing).
+
+  A plain canvas page in the same pane doesn't show it, so it may be periodic GPU work in the preview pane under load. It's worth checking on a real phone before going further.
+
+## Left as is
+- **Canvas resolution.** The canvas rendered at 2× on a 1.5× screen. Left for a decision, then changed on request; see [[#After the run]].
+
+## State at the end
+- See-through cup on, water model v2, dark theme.
+- No leftover test settings in localStorage.
+
+## After the run
+Two changes on request, the morning of 13 Dec. Both pass `tsc`, the 41 tests and the production build.
+
+- **Canvas matches the screen.** The scene and g-meter canvases are sized to devicePixelRatio × the phone frame's CSS scale, rounded to 1/8 and capped at 3 (`app/src/render/pixels.ts`), and are recomputed on window resize or zoom. On this 1.5× screen the scene went from 786×1704 to 590×1278 (44% fewer pixels), drawn 1:1 onto 589×1278 screen pixels. The frame-time gain wasn't re-measured; the earlier experiment saved about 7% at a smaller cut.
+- **Diagnostics log.** A button left of the see-through button (or L) opens live stats and an event log; Copy exports both as text. What it records is listed in [[Mizu prototype#Features]].
+
+## First real session with a controller
+A log copied at 05:48 UTC, about 85 s of driving after a reset, with a real Xbox controller connected.
+
+| | |
+|---|---|
+| Frame | 108 fps, mean 9.2 ms, p95 12.5 ms, worst 21.0 ms (last 240 frames) |
+| Physics | 0.09 ms per frame |
+| Spills | 5, starting at 77, 52, 42, 39 and 38 km/h. 2.6% lost in total (100% → 97.4%) |
+| Slow frames | 3 over 40 ms in one 2 s window (the first was 42 ms) |
+| Errors | none |
+
+**What it shows:**
+- **Timing matches the simulated soak** (median 8.5 ms, p95 12.6 ms there), so real controller input adds no measurable cost.
+- **Spills happen in the braking range the technique is about.** The later spills started at 38–42 km/h, while slowing down.
+- **One spill reported "lost 0.0%".** It lost under 0.05% of the cup. It was real (drops left), but the log rounded it away. *Fixed, see below.*
+- **One slosh was logged as two spills** at 2:18.9: one ended and the next started in the same tenth of a second. The second has no "State: Spilling" line because the pill never left Spilling. *Fixed, see below.*
+- **The status pill flips often**, e.g. Sloshing → Steady after 0.4 s at 1:31.4. That is the 220 ms hysteresis working as designed, but it makes the log long. These lines are *info* and dimmed.
+- **The 40 ms+ frames** fit the isolated 33–37 ms frames seen in the soak. Still rare (3 in ~85 s) and still unexplained; see [[#Unresolved]].
+
+### Fixes from this session
+1. **Small losses are readable.** Losses show to two decimals below 0.1% (and `<0.01%` below that), plus millilitres: one decimal below 10 ml, `<0.1 ml` below that. A full cup holds about 265 ml, so the "0.0%" spill above was under 0.13 ml.
+2. **One slosh is one spill entry.** There were two causes:
+   - **The log and the pill used different windows.** The log ended a spill 0.5 s after the last drop; the pill holds Spilling for 0.9 s. Both now share `SPILL_HOLD` (0.9 s, `ui/hud.ts`), and a logged spill ends only when the pill leaves Spilling. The water-lost figure also now starts from before the first spilling step, so that step's loss counts.
+   - **A pill bug.** A calmer state had to hold for 220 ms before the pill changed. When the water flickered between Sloshing and Steady, neither held, so the pill stayed on Spilling for seconds after the last drop (3 s in one test). Now the pill changes once the shown state has been wrong for 220 ms, and then shows whatever is true. The 220 ms timer also restarts on every change, so two labels can't land in the same instant.
+
+   **Checked in the preview:** 4 hard stops gave 4 "Spill started", 4 "Spill ended" and 4 "State: Spilling" lines. The only label changes closer than 0.2 s were Sloshing → Spilling, which is meant to be instant. Tests (41), `tsc` and the build pass.
+
+> [!example]- Raw log
+> ```
+> fps: 108 · frame: 9.2 ms · p95: 12.5 ms · worst: 21.0 ms · physics: 0.09 ms
+> model: v2 · water: 97.4% · margin: 1.67 cm · g eff: 1.01 · drops: 0
+> speed: 48 km/h · calib: idle · pad: yes · canvas: 590×1278
+>
+> 1:11.5  info   Log cleared
+> 1:16.9  event  Reset car and cup
+> 1:24.2  event  Controller connected
+> 1:28.5  info   State: Sloshing
+> 1:30.0  info   State: Steady
+> 1:31.4  info   State: Sloshing
+> 1:31.8  info   State: Steady
+> 1:32.4  info   State: Sloshing
+> 1:37.8  info   State: Steady
+> 1:38.9  info   State: Sloshing
+> 1:40.2  warn   Spill started at 77 km/h
+> 1:40.2  info   State: Spilling
+> 1:41.0  warn   Spill ended: lost 0.0%, 100.0% left
+> 1:41.7  info   State: Steady
+> 1:41.9  info   State: Sloshing
+> 1:43.5  warn   Spill started at 52 km/h
+> 1:43.5  info   State: Spilling
+> 1:44.9  warn   Spill ended: lost 1.1%, 98.9% left
+> 1:45.5  info   State: Steady
+> 1:46.0  info   State: Sloshing
+> 1:48.7  info   State: Steady
+> 1:52.6  warn   Slow frame 42 ms (+2 more since last)
+> 1:53.0  info   State: Sloshing
+> 1:55.8  info   State: Steady
+> 1:58.6  info   State: Sloshing
+> 1:59.9  info   State: Steady
+> 2:00.8  info   State: Sloshing
+> 2:01.5  info   State: Steady
+> 2:02.2  info   State: Sloshing
+> 2:04.1  info   State: Steady
+> 2:06.8  info   State: Sloshing
+> 2:08.6  info   State: Steady
+> 2:11.1  warn   Spill started at 42 km/h
+> 2:11.1  info   State: Spilling
+> 2:12.2  warn   Spill ended: lost 0.3%, 98.6% left
+> 2:13.6  info   State: Steady
+> 2:17.8  warn   Spill started at 39 km/h
+> 2:17.8  info   State: Spilling
+> 2:18.9  warn   Spill ended: lost 0.3%, 98.4% left
+> 2:18.9  warn   Spill started at 38 km/h
+> 2:20.7  warn   Spill ended: lost 0.9%, 97.4% left
+> 2:21.3  info   State: Steady
+> 2:25.3  info   State: Sloshing
+> 2:26.0  info   State: Steady
+> 2:31.5  info   State: Sloshing
+> 2:34.0  info   State: Steady
+> 2:39.6  info   State: Sloshing
+> 2:40.3  info   State: Steady
+> ```
+
+## Key hint removed
+On request, 13 Dec: the in-phone strip above the bottom card ("W A S D drive · R F road", which switched to controller glyphs when a pad connected) is gone. Removed its markup in `index.html`, its styles in `style.css`, and its show/hide code in `ui/hud.ts`. `tsc`, the 41 tests and the build pass (JS 50.1 kB); the preview loads with no console errors and no `#hint` element.
+
+## iPhone / Android switch
+On request, 13 Dec: an iPhone / Android switch above the legend swaps the phone frame. The Android frame is the user's "Android Compact - Silver" SVG.
+
+**Checked in the preview:**
+- Both frames line up with the screen, with no seam at the corners. The Android camera sits in the frame's hole.
+- The canvas aspect matches the screen on both devices: iPhone 590×1278 (unchanged), Android 567×1261 at this zoom.
+- Cup hit testing still works on Android: a tap on the cup's centre hits it, and one on the road doesn't.
+- The switch logs `Device: Android Compact (screen 412×917)`. There are no console errors.
+- `tsc`, the 41 tests and the build pass (JS 51.2 kB).
+
+**Frame times:** a fresh iPhone load measured 8.47 ms mean, p95 12.4, as before. Android measured 8.6–9.5 ms. After switching, readings wandered between 9.8 and 12.3 ms even with no further switches, while the preview was also being played. The first frame after a switch takes about 50 ms, because the canvas is reallocated and the new frame image loads. Whether switching leaves frames slower is unresolved; measure it on a quiet page.
+
+## Xbox button icons in the legend
+On request, 13 Dec: the controller card in the legend now uses the icons from the user's "Xbox Buttons in Components (Community)" kit, not text labels.
+- **Cut out:** 10 icons, saved in `app/public/xbox/` (54 KB). Crops come from each element's measured bounds.
+- **Steering icon:** the left stick with both left and right arrows is assembled from two of the kit's variants.
+- **New row:** the D-pad ("Drive, like the arrow keys"), which already worked but wasn't listed.
+- **Dark trays:** the icons' pale bodies nearly vanished on the light card (the D-pad most), so each group sits on a dark tray (#1c212a, the kit's own dark).
+
+**Checked in the preview:** a connected controller was simulated by adding `has-pad` in a separate tab. All 10 icons load at a 20 px height. `tsc`, the 41 tests and the build pass, and the build copies the icons. Not checked with the real controller connected.
+
+**Follow-up, same day:**
+- **Always visible:** the button map now shows without a controller. The "Connect an Xbox controller" line above it still hides once a pad connects.
+- **No trays:** the dark trays were removed on request. Each icon now has a hairline outline (0.6 px drop shadow) instead; the D-pad is the faintest.
+- **Fit:** in a 983 px-tall window the legend runs from 28 to 956 px. Windows shorter than about 930 px will clip its last line, because the page doesn't scroll.
+- **Checks:** `tsc`, the 41 tests and the build pass.
+
+## Speed gauge
+On request, 13 Dec: speed moved out of the bottom card into its own gauge at the top left (`.speedo` in `index.html` and `style.css`; `SPEEDO_MAX` = 180 km/h in `ui/hud.ts`).
+- **The dial:** a glass circle, 88 pt across, with a 240° arc that fills with speed. The arc and the screen-reader label update only when the shown km/h changes.
+- **Checked in the preview:** it fits under the title on the iPhone and Android, the bottom card is fine without speed, and setting 45 m/s showed 162 km/h with the arc 90% full. There are no console errors.
+- **Checks:** `tsc`, the 41 tests and the build pass.
+- **Not measured:** frame time. The gauge adds one more blurred glass layer over the moving scene, and that layer costs GPU time every frame.
+
+**Red glow, same day:** from 110 km/h the gauge gets the `fast` class, which turns it red with a halo. Checked in the preview: off at 109, on at 110 and 140, with the screen-reader label "Speed 140 km/h, fast". `tsc`, the 41 tests and the build pass.
+
+## Android app, first build
+On request, 13 Dec: Mizu wrapped as an Android app with Capacitor 9.2. It's driven with the Xbox controller only; the user chose that over touch controls. Details are in [[Mizu prototype#Android app]].
+- **Build:** debug APK, 4.9 MB. The first Gradle build took 2 min 28 s; the Gradle used is 9.8.2 and the Java is Android Studio's JDK 25. Compile and target SDK 37, min SDK 26.
+- **Installed and run on a Galaxy A52** (Android 14, WebView 158, 1080×2400, 339×753 CSS px):
+  - **Display:** full screen and portrait. The road, cup, speed gauge, pill, buttons and bottom card all fit, and the speed updates live.
+  - **Log:** no console errors.
+  - **Fixed:** Capacitor's SystemBars plugin re-showed the status bar at launch (a grey strip). `SystemBars.hidden` in the Capacitor config stops it.
+- **App mode in the browser:** `?app` at 339×753 matches the phone. At 800×911 the screen narrows to the iPhone's shape and is centred, where before the cup was cut off.
+- **Checks:** `tsc` and the 41 tests pass.
+- **Not checked on the phone:**
+  - the Xbox controller over Bluetooth in the WebView;
+  - vibration and rumble;
+  - frame rate;
+  - the Galaxy Tab A9+, which is also connected over wireless debugging.
+- **Not changed:** the app icon is still Capacitor's default.
+
+## First drive on the A52, with the Xbox controller
+13 Dec. The user drove the Android app on the Galaxy A52 with the Xbox controller. The log was read straight from the phone's WebView over USB debugging (`adb forward` to the WebView's DevTools socket).
+
+**What the log shows:**
+- **Controller:** worked over Bluetooth. Speed ran up to about 70 km/h and back to 0. It disconnected at 3:22.6; its connect event came before the log was cleared at 2:05.8.
+- **Spills:** 3, at 70, 69 and 68 km/h. Together they lost 0.2% (about 0.5 ml). All three were small sloshes that ended within 2 s.
+- **Other events:** calibration ran twice (cup taps), see-through was toggled 3 times, and there were no errors.
+- **Slow frames:** 100, 83 and 50 ms (plus 3 more) around the see-through toggles at 2:06–2:12, and one at 50 ms at 3:35.8 before the page went to the background. No slow frames during the spills.
+- **A logging bug:** "Slow frame 8355 ms" at 3:44.5 is not a real slow frame. When the page becomes visible again, the next frame's gap still includes the 8 s it was paused. The same sample also went into the stats, which is why the report's frame figures (17.4 ms mean, p95 33.1 ms) look worse than the drive was.
+
+**Frame rate measured on the phone afterwards** (over the DevTools connection, 60 Hz display):
+
+| Test | Canvas | Mean | p95 | Worst |
+|---|---|---|---|---|
+| Standing still | 1014×2259 (screen ratio 3) | 16.6 ms | 16.7 ms | |
+| Standing still | 676×1506 (ratio 2) or 507×1130 (ratio 1.5) | 16.6 ms | 16.7 ms | |
+| Scripted weave at about 80 km/h, sloshing | 1014×2259 | 16.6 ms | 16.7 ms | 16.7 ms |
+| Scripted weave at about 80 km/h, sloshing | 676×1506 | 16.6 ms | 16.7 ms | 16.8 ms |
+
+The A52 holds a steady 60 fps at full resolution, so there's no need to lower it. The weave sloshed but spilled no drops, so frames during a big spill are still unmeasured. Physics is about 1.1 ms a frame on the phone, against 0.07–0.09 ms on the PC.
+
+**Not known from the log:** whether the phone vibrated or the controller rumbled on the spills.
+
+> [!example]- Raw log, as copied from the phone
+> ```
+> Mizu diagnostics, 2026-12-13T06:53:03.948Z
+> Mozilla/5.0 (Linux; Android 14; SM-A525F Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36
+> 
+> fps: 57
+> frame: 17.4 ms
+> p95: 33.1 ms
+> worst: 33.3 ms
+> physics: 1.08 ms
+> model: v2
+> water: 99.8%
+> margin: 1.56 cm
+> g eff: 1.00
+> drops: 0
+> speed: 0 km/h
+> calib: idle
+> pad: no
+> canvas: 1014×2259
+> 
+> 2:05.8  info   Log cleared
+> 2:06.8  event  See-through on
+> 2:06.9  warn   Slow frame 100 ms
+> 2:07.7  event  See-through off
+> 2:08.0  event  See-through on
+> 2:09.6  warn   Slow frame 83 ms
+> 2:12.6  warn   Slow frame 50 ms (+3 more since last)
+> 2:13.6  event  Calibration started
+> 2:13.6  info   State: Calibrating
+> 2:15.1  event  Calibration done
+> 2:15.1  info   State: Calibrated
+> 2:16.5  event  Calibration idle
+> 2:16.7  info   State: Steady
+> 2:22.1  event  Calibration started
+> 2:22.1  info   State: Calibrating
+> 2:23.6  event  Calibration done
+> 2:23.6  info   State: Calibrated
+> 2:25.0  event  Calibration idle
+> 2:25.2  info   State: Steady
+> 2:26.1  info   State: Sloshing
+> 2:28.7  info   State: Steady
+> 2:29.3  info   State: Sloshing
+> 2:34.5  info   State: Steady
+> 2:35.6  info   State: Sloshing
+> 2:36.2  info   State: Steady
+> 2:36.7  info   State: Sloshing
+> 2:39.2  warn   Spill started at 70 km/h
+> 2:39.3  info   State: Spilling
+> 2:40.7  info   State: Sloshing
+> 2:40.7  warn   Spill ended: lost <0.01% (<0.1 ml), 100.0% left
+> 2:41.0  info   State: Steady
+> 2:41.4  info   State: Sloshing
+> 2:42.8  warn   Spill started at 69 km/h
+> 2:42.8  info   State: Spilling
+> 2:44.6  info   State: Sloshing
+> 2:44.6  warn   Spill ended: lost 0.2% (0.4 ml), 99.8% left
+> 2:45.5  info   State: Steady
+> 2:46.2  info   State: Sloshing
+> 2:46.5  info   State: Steady
+> 2:47.3  info   State: Sloshing
+> 2:48.7  warn   Spill started at 68 km/h
+> 2:48.7  info   State: Spilling
+> 2:50.5  info   State: Steady
+> 2:50.5  warn   Spill ended: lost 0.03% (<0.1 ml), 99.8% left
+> 2:50.8  info   State: Sloshing
+> 2:51.7  info   State: Steady
+> 2:53.5  info   State: Sloshing
+> 2:54.4  info   State: Steady
+> 2:57.9  info   State: Sloshing
+> 2:59.1  info   State: Steady
+> 3:01.1  info   State: Sloshing
+> 3:05.9  info   State: Steady
+> 3:22.6  event  Controller disconnected
+> 3:35.8  warn   Slow frame 50 ms
+> 3:36.3  info   Page hidden (frames pause)
+> 3:44.5  info   Page visible
+> 3:44.5  warn   Slow frame 8355 ms
+> ```
+
+## Scripted test drive on the A52 (last demo-car run)
+13 Dec, before switching the app to real sensors. It was run over the WebView DevTools connection: the presses went through the app's own controls, with no controller. The A52's display was at **90 Hz** (11.1 ms per frame); earlier readings of 16.6 ms were taken at 60 Hz.
+
+| Phase | Mean | p95 | Worst | Most drops | Water lost |
+|---|---|---|---|---|---|
+| Cruise at 90 km/h | 12.5 ms | 22.3 ms | 22.4 ms | 0 | 0 |
+| Hard brake from 110 km/h | 17.7 ms | 33.4 ms | 44.6 ms | 132 | 0.88% |
+| Sharp weave at 90 km/h | 12.7 ms | 22.3 ms | 22.4 ms | 104 (left over) | 0 |
+| Crest and dip ×4 | 16.1 ms | 22.4 ms | 44.5 ms | 12 | 0.03% |
+| Everything at once | 19.4 ms | 33.4 ms | 44.6 ms | 500 (the cap) | 13.8% |
+
+- **Frame rate:** at 90 Hz the phone mostly keeps up when calm and drops to about 52 fps in heavy spills. The worst frame was 4 refreshes long. That's playable; if heavy spills feel rough, the drop count is the first thing to look at.
+- **Vibration:** the spills made 3 vibration requests. Whether the phone actually vibrated isn't known.
+- **Errors:** none.
+
+## Real sensors in the app
+13 Dec: the app now drives the water from the phone's accelerometer and GPS. The demo car stays in the web preview. Design is in [[Mizu prototype#Android app]].
+- **Tests:** 8 new headless tests (`npm test -- sensors`), 49 in all, passing:
+  - mount frames for an upright, a tilted-back (25°) and a flat phone;
+  - braking, cornering and bump signs;
+  - the 5 Hz low-pass removing a 30 Hz ±0.2 g buzz (less than 0.08 g left);
+  - SensorCar measuring the mount, and flagging a mount measured while moving;
+  - a gentle real-sensor stop that sloshes without spilling.
+- **Browser, `?app&sensors` with synthetic motion events:** the mount was measured automatically, forces read 0 at rest and −0.50 g when braking (which spilled), and the gauge showed "–" without GPS. The plain web preview still runs the demo car, with no errors.
+- **On the A52:**
+  - **Readings:** 60.6 per second.
+  - **Mount:** measured automatically at launch, up = (−0.01, 0.72, 0.70) in phone axes. The phone was propped at about 45°, the readings varied 0.02 m/s², and forces read (0.00, 0.00, −0.03) g at rest.
+  - **GPS:** waiting while the location prompt was open.
+  - **Slow frames:** 45–56 ms during start-up and the permission dialog.
+- **Not tested yet:**
+  - a real drive in a car;
+  - GPS speed;
+  - whether the mount assumption holds in the user's car;
+  - how much a real car's vibration still shakes the surface after the 5 Hz filter.
+
+## Water too sensitive with the phone in hand
+13 Dec. The user held the A52 and found the water reacted to tiny movements, unlike real water. The phone was disconnected, so I couldn't pull its log. Instead I simulated a phone held in a hand (slow tilt drift, small hand moves, a 9 Hz tremor) and ran it through the real path: sensor filter, SensorCar, then the v2 water. Measured as how far the surface climbs towards the rim:
+
+| Filter | Hand, worst | Hand, average | 0.4 g stop | 0.3 g weave |
+|---|---|---|---|---|
+| 5 Hz, 1 stage (before) | 7.8 mm | 2.3 mm | 15.2 mm | 11.4 mm |
+| 2 Hz, 2 stages (now) | 1.7 mm | 1.25 mm | 14.8 mm | 11.0 mm |
+| 1.5 Hz, 2 stages | 1.2 mm | 1.3 mm | 14.8 mm | 10.8 mm |
+
+- **Cause:** the water rings at 3.4 Hz with very little damping, which is right for real water. The 5 Hz filter passed hand shake at that frequency straight through, so the water kept being fed. A real cup is fed the same way by a hand, but a hand holding a cup steadies it by feel; a phone held in the air doesn't.
+- **Jolt ripples:** made no difference here.
+- **Fix:** two 2 Hz stages. The worst hand slosh is 4.5 times smaller, and real driving forces change by less than 3%. 1.5 Hz gained little more and would delay the water more.
+- **Test:** the filter test now checks a 3.4 Hz ±0.05 g shake is cut to less than a third. 49 tests pass.
+- **Not changed:** the water model itself. Its damping and slosh frequency match a real 265 ml paper cup.
+- **Still to check:** whether it feels right in the hand on the phone, and in a car.
+
+## Water volume slider
+13 Dec.
+- **Web preview:** the drop button opens the panel. Setting 5 cm gave 162 ml, "56% full", the level and full mark both at 5 cm, and the HUD at 100%. No errors. I set it back to 265 ml afterwards.
+- **A52:** installed. The panel opens and shows 265 ml, motion readings arrive at 45 per second, the mount is measured, and there are no errors.
+- **Fix during the check:** opening the panel moved focus to the slider, which drew a focus ring over the labels on the phone. The panel no longer takes focus when it opens.
+
+## Volume slider: ml scale, 250 ml default, haptics
+13 Dec.
+- **Web preview:** starts at 250 ml (7.115 cm deep), showing "74% of the brim · 1.9 cm to the rim". The scale ticks line up under the track, and the step is 5 ml.
+- **Haptics:** checked with recorded vibrate calls after a real tap on the slider. The sequence 250→255→245→240→235→230→235→240→250 gave 14, 5, 5, 5, 14 ms, which is right.
+  - **Bug found:** at first, sliding down onto a 10 ml mark (245→240) gave no tick. Fixed by rounding up when moving down.
+- **A52:** installed. Starts at 250 ml, vibration is available, no errors. I haven't felt the ticks myself.
+- **Tests:** 49 pass.
+
+## Native Android app (v2.0.0), emulator only
+13 Dec. Not installed on a phone: none was available. Tested on the Android 17 emulator (Medium Phone, 411×914 dp), with the accelerometer and GPS set by hand.
+- **Unit tests:** 13 pass (`gradlew testDebugUnitTest`). They cover:
+  - slosh at 3.2–3.7 Hz with a damping ratio of 0.006–0.02;
+  - a 0.9 g stop spills, and the drops account for it;
+  - a gentle stop at 250 ml doesn't spill;
+  - 250 ml is 7.115 cm deep;
+  - the mount frame for upright, tilted and flat phones;
+  - the filter cuts a 3.4 Hz shake to below 0.016 g;
+  - the sensor car's speed, and a mount measured while moving gets flagged.
+- **Start:** the log shows the device, then "Accelerometer: Goldfish 3-axis, fastest 100 Hz". Auto-calibration measures the mount as up = (0.00, 0.87, 0.50) with noise 0.00 (the phone leaning back 30°). GPS shows ok.
+- **Braking** (z raised from 4.9 to 10.5 m/s²): the water runs forward, the pill shows Sloshing, and the g-meter shows 1.3. No spill.
+- **Hard stop at speed** (GPS fed 70 knots, then z = 14 m/s², about 1.5 g):
+  - "Spill started at 127 km/h", drops fly forward, the red speed glow and the refill button appear;
+  - "Spill ended: lost 1.1% (2.8 ml), 98.9% left", one entry per slosh as on the web.
+- **Controls:**
+  - the volume slider drags from 250 to 50 ml and logs "Water set to 50 ml (1.76 cm deep)";
+  - the see-through cup shows the tilted water through the wall;
+  - tapping the cup opens "Calibrate Mizu?", and Calibrate re-measures the mount;
+  - controller Y refills;
+  - day and night themes both draw correctly.
+- **Release APK** (R8-shrunk, 113 KB): installed on the emulator, starts, calibrates and spills the same as debug. versionName 2.0.0, versionCode 2.
+- **Bugs found and fixed during the check:**
+  - **Crash at the end of a spill:** the log line put a "%" sign inside a format string.
+  - **Faint, washed-out colours:** gradient fills inherited the alpha of the previous fill. Every gradient now starts from an opaque paint.
+  - **Diagnostics panel too see-through to read over the road:** made more opaque.
+  - **Glass shadows:** a blurred shadow was redrawn every frame; it's now rendered once per size into a bitmap.
+- **Frame time on the emulator:** about 23 ms mean, p95 33 ms, physics 1.6 ms. The emulator draws with a software GPU, so this says nothing about a phone.
+- **Not checked:**
+  - haptics and controller rumble (the emulator has neither);
+  - real motion at the car's rate;
+  - frame rate on the A52.
+- **Next:** install on the A52 next to the Capacitor app (`adb install -r native-android/app/build/outputs/apk/release/app-release.apk`) and compare the two on the same drive.
+

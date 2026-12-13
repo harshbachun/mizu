@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The screen's night background in the web app (#0d111b) -->
+    <color name="mizuNight">#0D111B</color>
+</resources>

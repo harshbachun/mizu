@@ -1,0 +1,19 @@
+# Web app
+node_modules/
+dist/
+
+# Android (both projects)
+.gradle/
+build/
+.kotlin/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.idea/
+*.iml
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.obsidian/

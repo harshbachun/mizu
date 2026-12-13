@@ -1,0 +1,738 @@
+package com.mizu.nativeapp.render
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Region
+import android.graphics.Shader
+import android.graphics.Typeface
+import com.mizu.nativeapp.sensors.SensorCar
+import com.mizu.nativeapp.sim.Drop
+import com.mizu.nativeapp.sim.HOLDER_PAD
+import com.mizu.nativeapp.sim.Particles
+import com.mizu.nativeapp.sim.ShallowWater
+import com.mizu.nativeapp.sim.Z_CONSOLE
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+// Camera: orthographic, looking down at the cup from the driver's seat.
+private const val CX = SCENE_W / 2
+private const val BASE_Y = 676f
+private const val S = 27f // px per cm
+private val TILT = 38 * PI / 180
+private val SIN = sin(TILT).toFloat()
+private val COS = cos(TILT).toFloat()
+const val DASH_TOP = 392f
+
+// Water mesh (polar)
+private const val NR = 18
+private const val NA = 96
+private const val LIP_SAMPLES = 72
+
+private const val INK = 0xFF1B2233.toInt()
+private const val DEEP = 0xFF3F8FCF.toInt()
+private const val MID = 0xFF6DB4E8.toInt()
+private const val LIGHT = 0xFF9DD5F5.toInt()
+private const val EDGE = 0xFF4F9DD8.toInt()
+private const val SHINE = 0xFFE9F8FF.toInt()
+private const val CUP_LIGHT = 0xFFFBF7EF.toInt()
+private const val CUP = 0xFFEEE5D5.toInt()
+private const val CUP_SHADE = 0xFFD8CCB6.toInt()
+private const val CUP_SHADE2 = 0xFFC8B99F.toInt()
+private const val ACCENT = 0xFFE0603F.toInt()
+
+private fun rgba(r: Int, g: Int, b: Int, a: Double) = Color.argb((a * 255 + 0.5).toInt(), r, g, b)
+
+/**
+ * The scene, the cup and the water, drawn with Android's hardware-accelerated
+ * Canvas. A port of the web app's renderer.ts; the look and the numbers are
+ * the same. Coordinates are scene points: 393 across, the height follows the
+ * screen.
+ *
+ * The water surface is a polar mesh of 18 × 96 quads, shaded flat
+ * (cel-style) and painted back to front in one drawVertices call.
+ */
+class CupRenderer {
+    /** Scene height in points: the screen's height at 393 points across. */
+    var sceneH = 852f
+        private set
+    /** 0..1: scales camera shake and body motion (0 when system animations are off). */
+    var motion = 1f
+    /** See-through cup: clear plastic walls, the whole water body visible. */
+    var clear = false
+
+    private val scenery = Scenery(DASH_TOP)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val plain = Paint() // drawVertices: no anti-aliasing, so neighbouring triangles leave no seams
+    private val atop = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = INK
+        textSize = 50f
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.SERIF, 600, false)
+    }
+    private val path = Path()
+    private val oval = RectF()
+
+    // Mesh buffers
+    private val sx = FloatArray((NR + 1) * NA)
+    private val sy = FloatArray((NR + 1) * NA)
+    private val wx = FloatArray((NR + 1) * NA)
+    private val wy = FloatArray((NR + 1) * NA)
+    private val wz = FloatArray((NR + 1) * NA)
+    private val fx = FloatArray(NA)
+    private val fy = FloatArray(NA)
+    /** Quads back to front (far side of the cup first). */
+    private val order: IntArray
+    private val verts = FloatArray(NR * NA * 12)
+    private val vcols = IntArray(NR * NA * 6)
+    private val overLip = DoubleArray(LIP_SAMPLES)
+    private var tiltU = 0.0
+    private var tiltV = 0.0
+
+    // Built once per scene height
+    private var dash: LinearGradient? = null
+    private val dashPath = Path()
+    private val dashLip = Path()
+    private val consolePath = Path()
+    private val trimFront = Path()
+    private val trimLight = Path()
+    private val body = Path()
+    private val bandInk = Path()
+    private val bandAccent = Path()
+    private val occl1 = Path()
+    private val occl2 = Path()
+    private val opening = Path()
+    private val openingOval = RectF()
+    private val box = RectF()
+    private var cupShade: LinearGradient? = null
+    private var openingFill: LinearGradient? = null
+    private var holderTrim: LinearGradient? = null
+    private var holderWell: LinearGradient? = null
+    private var sideGrad: LinearGradient? = null
+    private val streaks = ArrayList<Triple<LinearGradient, FloatArray, Float>>()
+    private val hitRegion = Region()
+    private var builtFor = -1f
+
+    init {
+        val keys = ArrayList<Pair<Int, Double>>(NR * NA)
+        for (ri in 0 until NR) for (ai in 0 until NA) {
+            val r = (ri + 0.5) / NR
+            val a = (ai + 0.5) / NA * PI * 2
+            keys.add(ri * NA + ai to r * sin(a))
+        }
+        order = keys.sortedByDescending { it.second }.map { it.first }.toIntArray()
+    }
+
+    private fun px(x: Double) = (CX + x * S).toFloat()
+    private fun py(y: Double, z: Double) = (BASE_Y - z * COS * S - y * SIN * S).toFloat()
+
+    private fun ring(p: Path, r: Double, z: Double, from: Double, to: Double, move: Boolean = true, steps: Int = 48) {
+        for (i in 0..steps) {
+            val a = from + (to - from) * i / steps
+            val x = px(r * cos(a))
+            val y = py(r * sin(a), z)
+            if (i == 0 && move) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+    }
+
+    /** Fit the scene to a screen: always 393 points across, the height follows its aspect. */
+    fun setSceneHeight(h: Float) {
+        sceneH = h
+    }
+
+    private fun build(water: ShallowWater) {
+        if (builtFor == sceneH) return
+        builtFor = sceneH
+        val g = water.geometry
+        val rT = g.rTop
+        val rB = g.rBottom
+        val ht = g.height
+        val h = sceneH
+
+        dash = LinearGradient(0f, DASH_TOP - 30, 0f, h, intArrayOf(0xFF1D2330.toInt(), 0xFF141924.toInt(), 0xFF0B0E15.toInt()), floatArrayOf(0f, 0.12f, 1f), Shader.TileMode.CLAMP)
+        dashPath.rewind()
+        dashPath.moveTo(-10f, DASH_TOP + 22)
+        dashPath.quadTo(CX, DASH_TOP - 34, SCENE_W + 10, DASH_TOP + 22)
+        dashPath.lineTo(SCENE_W + 10, h + 20)
+        dashPath.lineTo(-10f, h + 20)
+        dashPath.close()
+        dashLip.rewind()
+        dashLip.moveTo(-10f, DASH_TOP + 23)
+        dashLip.quadTo(CX, DASH_TOP - 33, SCENE_W + 10, DASH_TOP + 23)
+
+        // Holder
+        val hx = px(0.0)
+        val hy = py(0.0, Z_CONSOLE)
+        val holderR = water.radiusAt(Z_CONSOLE) + HOLDER_PAD
+        val r = (holderR * S).toFloat()
+        val bez = 0.32f * S
+        holderTrim = LinearGradient(0f, hy - r * SIN - bez, 0f, hy + r * SIN + bez, 0xFF2B3243.toInt(), 0xFF171B26.toInt(), Shader.TileMode.CLAMP)
+        holderWell = LinearGradient(0f, hy - r * SIN, 0f, hy + r * SIN, 0xFF010204.toInt(), 0xFF0B0E16.toInt(), Shader.TileMode.CLAMP)
+
+        // Console in front of the holder
+        consolePath.rewind()
+        val plx = px(-holderR)
+        consolePath.moveTo(-10f, hy)
+        consolePath.lineTo(plx, hy)
+        ring(consolePath, holderR, Z_CONSOLE, PI, PI * 2, move = false)
+        consolePath.lineTo(SCENE_W + 10, hy)
+        consolePath.lineTo(SCENE_W + 10, h + 20)
+        consolePath.lineTo(-10f, h + 20)
+        consolePath.close()
+        trimFront.rewind()
+        ring(trimFront, holderR, Z_CONSOLE, PI, PI * 2)
+        ring(trimFront, holderR + 0.32, Z_CONSOLE, PI * 2, PI, move = false)
+        trimFront.close()
+        trimLight.rewind()
+        ring(trimLight, holderR + 0.3, Z_CONSOLE, PI * 1.06, PI * 1.94)
+
+        // Silhouette of the cone
+        body.rewind()
+        body.moveTo(px(-rT), py(0.0, ht))
+        body.lineTo(px(-rB), py(0.0, 0.0))
+        for (i in 0..40) {
+            val a = PI + PI * i / 40
+            body.lineTo(px(rB * cos(a)), py(rB * sin(a), 0.0))
+        }
+        for (i in 0..40) {
+            val a = PI * i / 40
+            body.lineTo(px(rT * cos(a)), py(rT * sin(a), ht))
+        }
+        body.close()
+        val bounds = RectF()
+        body.computeBounds(bounds, true)
+        val clip = Region(Rect(bounds.left.toInt() - 2, bounds.top.toInt() - 2, bounds.right.toInt() + 2, bounds.bottom.toInt() + 2))
+        hitRegion.setPath(body, clip)
+
+        // Cel shading: light, base, two shadow steps
+        val lx = px(-rT)
+        val rx = px(rT)
+        cupShade = LinearGradient(
+            lx, 0f, rx, 0f,
+            intArrayOf(CUP, CUP, CUP_LIGHT, CUP_LIGHT, CUP, CUP, CUP_SHADE, CUP_SHADE, CUP_SHADE2, CUP_SHADE2),
+            floatArrayOf(0f, 0.08f, 0.08f, 0.36f, 0.36f, 0.7f, 0.7f, 0.9f, 0.9f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        fun band(p: Path, z0: Double, z1: Double) {
+            p.rewind()
+            ring(p, water.radiusAt(z0), z0, PI, PI * 2)
+            ring(p, water.radiusAt(z1), z1, PI * 2, PI, move = false)
+            p.close()
+        }
+        band(bandInk, 6.55, 7.25)
+        band(bandAccent, 7.5, 7.62)
+        band(occl1, Z_CONSOLE - 1, Z_CONSOLE + 0.95)
+        band(occl2, Z_CONSOLE - 1, Z_CONSOLE + 0.45)
+
+        // Opening (inner wall)
+        val ox = px(0.0)
+        val oy = py(0.0, ht)
+        val rIn = ((rT - 0.1) * S).toFloat()
+        openingOval.set(ox - rIn, oy - rIn * SIN, ox + rIn, oy + rIn * SIN)
+        opening.rewind()
+        opening.addOval(openingOval, Path.Direction.CW)
+        openingFill = LinearGradient(0f, oy - rIn * SIN, 0f, oy + rIn * SIN, intArrayOf(0xFFE6DCC9.toInt(), 0xFFCFC1A8.toInt(), 0xFFB9AA8F.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+
+        // Screen box that holds the water layer
+        val pad = 0.4
+        val top = py(0.0, ht + 0.3)
+        val bot = py(0.0, 0.0)
+        val bx = ((rT + pad) * S).toFloat()
+        box.set(ox - bx, top - ((rT + pad) * S * SIN).toFloat(), ox + bx, bot + ((rB + pad) * S * SIN).toFloat())
+
+        sideGrad = LinearGradient(lx, 0f, rx, 0f, intArrayOf(MID, EDGE, DEEP), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP)
+
+        // Two vertical reflections of the windscreen on the curved front wall (see-through cup)
+        streaks.clear()
+        for ((a, w, alpha) in listOf(Triple(PI * 1.22, 7f, 0.32), Triple(PI * 1.32, 2.5f, 0.42), Triple(PI * 1.8, 3f, 0.16))) {
+            val t0x = px(rT * cos(a)); val t0y = py(rT * sin(a), ht)
+            val b0x = px(rB * cos(a)); val b0y = py(rB * sin(a), 0.0)
+            val grad = LinearGradient(0f, t0y, 0f, b0y, rgba(235, 245, 255, alpha), rgba(235, 245, 255, alpha * 0.25), Shader.TileMode.CLAMP)
+            streaks.add(Triple(grad, floatArrayOf(t0x, t0y, b0x, b0y), w))
+        }
+    }
+
+    /** Is a point (scene points) on the cup? */
+    fun hitCup(x: Float, y: Float) = hitRegion.contains(x.toInt(), y.toInt())
+
+    fun draw(c: Canvas, car: SensorCar, water: ShallowWater, particles: Particles, theme: Theme) {
+        build(water)
+        c.save()
+        // Head bob from road texture
+        c.translate(0f, (car.forces.az * 2.2 * motion).toFloat())
+        scenery.draw(c, car, theme, motion)
+        drawDash(c, theme)
+        val holderR = water.radiusAt(Z_CONSOLE) + HOLDER_PAD
+        drawHolder(c, holderR)
+        drawDrops(c, particles.drops, behind = true)
+        drawCup(c, water)
+        drawWater(c, water)
+        if (clear) {
+            drawGlassFront(c)
+            // X-ray: the console still sits in front, but you can see the water through it
+            drawConsole(c, 0.42)
+        }
+        drawRim(c, water)
+        drawDrops(c, particles.drops, behind = false)
+        c.restore()
+    }
+
+    private fun drawDash(c: Canvas, t: Theme) {
+        fill.alpha = 255
+        fill.shader = dash
+        c.drawPath(dashPath, fill)
+        fill.shader = null
+        // Sky reflected along the dash lip
+        stroke.color = t.dashLip
+        stroke.strokeWidth = 1.2f
+        c.drawPath(dashLip, stroke)
+        // Vent slats
+        stroke.color = rgba(255, 255, 255, 0.04)
+        stroke.strokeWidth = 2f
+        for (i in 0 until 5) {
+            c.drawLine(40f, DASH_TOP + 40 + i * 6, 92f, DASH_TOP + 37 + i * 6, stroke)
+            c.drawLine(SCENE_W - 40, DASH_TOP + 40 + i * 6, SCENE_W - 92, DASH_TOP + 37 + i * 6, stroke)
+        }
+    }
+
+    private fun drawHolder(c: Canvas, holderR: Double) {
+        val x = px(0.0)
+        val y = py(0.0, Z_CONSOLE)
+        val r = (holderR * S).toFloat()
+        val bez = 0.32f * S
+        fill.alpha = 255
+        fill.shader = holderTrim
+        oval.set(x - r - bez, y - (r + bez) * SIN, x + r + bez, y + (r + bez) * SIN)
+        c.drawOval(oval, fill)
+        // Well, darkest at the far wall
+        fill.alpha = 255
+        fill.shader = holderWell
+        oval.set(x - r, y - r * SIN, x + r, y + r * SIN)
+        c.drawOval(oval, fill)
+        fill.shader = null
+        // Light catching the back edge of the trim
+        stroke.color = rgba(170, 190, 230, 0.22)
+        stroke.strokeWidth = 1f
+        val rr = r + bez - 0.5f
+        oval.set(x - rr, y - rr * SIN, x + rr, y + rr * SIN)
+        c.drawArc(oval, 198f, 144f, false, stroke)
+    }
+
+    private fun drawCup(c: Canvas, water: ShallowWater) {
+        val g = water.geometry
+        if (clear) {
+            // Clear cup, back half: faint tinted plastic and the far wall's edges
+            fill.color = rgba(205, 225, 255, 0.07)
+            c.drawPath(body, fill)
+            stroke.color = rgba(215, 232, 255, 0.28)
+            stroke.strokeWidth = 1.2f
+            path.rewind()
+            ring(path, g.rBottom, 0.0, 0.0, PI)
+            c.drawPath(path, stroke)
+            path.rewind()
+            ring(path, g.rBottom, 0.0, PI, PI * 2)
+            c.drawPath(path, stroke)
+            return
+        }
+        c.save()
+        c.clipPath(body)
+        fill.alpha = 255
+        fill.shader = cupShade
+        c.drawPath(body, fill)
+        fill.shader = null
+        // Bands: navy stripe and a thin vermilion line
+        fill.color = INK
+        c.drawPath(bandInk, fill)
+        fill.color = ACCENT
+        c.drawPath(bandAccent, fill)
+
+        // 水 mark
+        val zm = 4.55
+        val mx = px(0.0) - 0.6f * S
+        val my = py(-water.radiusAt(zm), zm)
+        c.save()
+        c.translate(mx, my)
+        c.scale(1f, 0.92f)
+        val fm = markPaint.fontMetrics
+        c.drawText("水", 0f, -(fm.ascent + fm.descent) / 2, markPaint)
+        c.restore()
+
+        // Paper seam
+        stroke.color = rgba(27, 34, 51, 0.12)
+        stroke.strokeWidth = 1f
+        val ht = g.height
+        c.drawLine(
+            px(water.radiusAt(ht) * cos(4.05)), py(water.radiusAt(ht) * sin(4.05), ht),
+            px(water.radiusAt(0.0) * cos(4.05)), py(water.radiusAt(0.0) * sin(4.05), 0.0), stroke,
+        )
+
+        // Cel-shaded occlusion where the cup sinks into the holder: two hard steps
+        fill.color = rgba(27, 34, 51, 0.16)
+        c.drawPath(occl1, fill)
+        fill.color = rgba(27, 34, 51, 0.34)
+        c.drawPath(occl2, fill)
+
+        // Cool rim light from the windscreen along the left edge
+        stroke.color = rgba(178, 205, 245, 0.75)
+        stroke.strokeWidth = 3f
+        c.drawLine(px(-g.rTop) + 1.6f, py(0.0, ht), px(-g.rBottom) + 1.6f, py(0.0, 0.0), stroke)
+        c.restore()
+
+        stroke.color = INK
+        stroke.strokeWidth = 2.2f
+        c.drawPath(body, stroke)
+        drawConsole(c, 1.0)
+    }
+
+    /** Console in front of the holder, hiding the bottom of the cup. */
+    private fun drawConsole(c: Canvas, alpha: Double) {
+        fill.alpha = 255
+        fill.shader = dash
+        fill.alpha = (alpha * 255).toInt()
+        c.drawPath(consolePath, fill)
+        fill.shader = null
+        // Front half of the trim, drawn over the cup
+        fill.color = 0xFF1E2330.toInt().withAlpha(alpha)
+        c.drawPath(trimFront, fill)
+        fill.alpha = 255
+        stroke.color = rgba(190, 205, 235, 0.2 * alpha)
+        stroke.strokeWidth = 1.5f
+        c.drawPath(trimLight, stroke)
+    }
+
+    /** Clear cup, front half: gloss streaks and the outline, drawn over the water. */
+    private fun drawGlassFront(c: Canvas) {
+        c.save()
+        c.clipPath(body)
+        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.color = Color.WHITE // the gradient carries the alpha
+        for ((grad, p, w) in streaks) {
+            stroke.shader = grad
+            stroke.strokeWidth = w
+            c.drawLine(p[0], p[1], p[2], p[3], stroke)
+        }
+        stroke.shader = null
+        stroke.strokeCap = Paint.Cap.BUTT
+        c.restore()
+        stroke.color = rgba(220, 236, 255, 0.6)
+        stroke.strokeWidth = 1.4f
+        c.drawPath(body, stroke)
+    }
+
+    private fun drawWater(c: Canvas, water: ShallowWater) {
+        val g = water.geometry
+        val cap = g.height + 0.3
+        if (!clear) {
+            fill.alpha = 255
+            fill.shader = openingFill
+            c.drawPath(opening, fill)
+            fill.shader = null
+        }
+
+        // Mesh vertices
+        for (ri in 0..NR) {
+            val r = ri.toDouble() / NR
+            for (ai in 0 until NA) {
+                val a = ai.toDouble() / NA * PI * 2
+                val ca = cos(a)
+                val sa = sin(a)
+                val z = min(cap, water.level + water.height(r * ca * 0.97, r * sa * 0.97))
+                val rr = water.radiusAt(z) * r
+                val i = ri * NA + ai
+                wx[i] = (rr * ca).toFloat()
+                wy[i] = (rr * sa).toFloat()
+                wz[i] = z.toFloat()
+                sx[i] = px(wx[i].toDouble())
+                sy[i] = py(wy[i].toDouble(), z)
+            }
+        }
+
+        c.save()
+        if (!clear) c.clipPath(opening)
+        c.saveLayerAlpha(box, if (clear) 230 else 237)
+        if (clear) drawWaterBody(c, water)
+
+        // Base fill under the quads
+        path.rewind()
+        for (ai in 0 until NA) {
+            val i = NR * NA + ai
+            if (ai == 0) path.moveTo(sx[i], sy[i]) else path.lineTo(sx[i], sy[i])
+        }
+        path.close()
+        fill.color = MID
+        c.drawPath(path, fill)
+
+        // Light from upper left, slightly behind
+        val lx = -0.42; val ly = 0.5; val lz = 0.76
+        val ln = sqrt(lx * lx + ly * ly + lz * lz)
+        // Shade only the waves: the bulk tilt is already visible in the geometry
+        val r0 = water.radiusAt(water.level)
+        val tx = (water.height(0.9, 0.0) - water.height(-0.9, 0.0)) / 1.8 / r0
+        val ty = (water.height(0.0, 0.9) - water.height(0.0, -0.9)) / 1.8 / r0
+        val pl = sqrt(tx * tx + ty * ty + 1)
+        val flat = (-tx * lx - ty * ly + lz) / pl / ln
+        tiltU = tx * r0
+        tiltV = ty * r0
+
+        // Every quad, flat-shaded, back to front: two triangles each
+        var v = 0
+        var cc = 0
+        for (k in order.indices) {
+            val q = order[k]
+            val ri = q / NA
+            val ai = q % NA
+            val a0 = ri * NA + ai
+            val a1 = ri * NA + (ai + 1) % NA
+            val b1 = a1 + NA
+            val b0 = a0 + NA
+            // Normal from the diagonals
+            val d1x = wx[b1] - wx[a0]; val d1y = wy[b1] - wy[a0]; val d1z = wz[b1] - wz[a0]
+            val d2x = wx[b0] - wx[a1]; val d2y = wy[b0] - wy[a1]; val d2z = wz[b0] - wz[a1]
+            var nx = (d1y * d2z - d1z * d2y).toDouble()
+            var ny = (d1z * d2x - d1x * d2z).toDouble()
+            var nz = (d1x * d2y - d1y * d2x).toDouble()
+            val nl = sqrt(nx * nx + ny * ny + nz * nz).let { if (it == 0.0) 1.0 else it }
+            nx /= nl; ny /= nl; nz /= nl
+            if (nz < 0) { nx = -nx; ny = -ny; nz = -nz }
+            val lam = (nx * lx + ny * ly + nz * lz) / ln - flat
+            val col = if (lam > 0.035) LIGHT else if (lam < -0.035) DEEP else if ((ri + 0.5) / NR > 0.86) EDGE else MID
+            // (a0, a1, b1) and (a0, b1, b0)
+            v = put(v, a0); v = put(v, a1); v = put(v, b1)
+            v = put(v, a0); v = put(v, b1); v = put(v, b0)
+            for (j in 0 until 6) vcols[cc++] = col
+        }
+        plain.color = Color.WHITE
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, v, verts, 0, null, 0, vcols, 0, null, 0, 0, plain)
+
+        // Windscreen reflections: smooth shapes in cup space, bent by the local slope
+        highlight(c, water, -0.12, 0.34, 0.5, 0.13, SHINE, 0.95)
+        highlight(c, water, 0.05, 0.6, 0.3, 0.035, LIGHT, 0.9)
+        highlight(c, water, 0.42, -0.42, 0.12, 0.05, LIGHT, 0.7)
+        c.restore() // layer
+        c.restore() // clip
+
+        // Waterline: on the back wall, or all the way round when the cup is clear
+        c.save()
+        if (!clear) c.clipPath(opening)
+        stroke.color = rgba(233, 248, 255, 0.9)
+        stroke.strokeWidth = 1.6f
+        path.rewind()
+        var started = false
+        for (k in 0..NA) {
+            val ai = k % NA
+            val a = ai.toDouble() / NA * PI * 2
+            val i = NR * NA + ai
+            if (clear || sin(a) > -0.15) {
+                if (started) path.lineTo(sx[i], sy[i]) else path.moveTo(sx[i], sy[i])
+                started = true
+            } else started = false
+        }
+        c.drawPath(path, stroke)
+        c.restore()
+    }
+
+    /**
+     * The side of the water column, seen through a clear wall: one strip per mesh
+     * angle from the cup floor up to the live surface edge, drawn before the surface.
+     */
+    private fun drawWaterBody(c: Canvas, water: ShallowWater) {
+        val rB = water.radiusAt(0.0)
+        for (ai in 0 until NA) {
+            val a = ai.toDouble() / NA * PI * 2
+            fx[ai] = px(rB * cos(a))
+            fy[ai] = py(rB * sin(a), 0.0)
+        }
+        // One path, one fill. Every strip is wound the same way (positive area), so
+        // with the non-zero rule overlapping front and back strips add up.
+        path.rewind()
+        for (ai in 0 until NA) {
+            val bi = (ai + 1) % NA
+            val t0 = NR * NA + ai
+            val t1 = NR * NA + bi
+            val area = (fx[ai] * fy[bi] - fx[bi] * fy[ai]) + (fx[bi] * sy[t1] - sx[t1] * fy[bi]) +
+                (sx[t1] * sy[t0] - sx[t0] * sy[t1]) + (sx[t0] * fy[ai] - fx[ai] * sy[t0])
+            if (area >= 0) {
+                path.moveTo(fx[ai], fy[ai]); path.lineTo(fx[bi], fy[bi]); path.lineTo(sx[t1], sy[t1]); path.lineTo(sx[t0], sy[t0])
+            } else {
+                path.moveTo(sx[t0], sy[t0]); path.lineTo(sx[t1], sy[t1]); path.lineTo(fx[bi], fy[bi]); path.lineTo(fx[ai], fy[ai])
+            }
+            path.close()
+        }
+        fill.alpha = 255
+        fill.shader = sideGrad
+        c.drawPath(path, fill)
+        fill.shader = null
+        // Deeper water is darker; light near the surface. Over the body only.
+        val topY = py(0.0, water.level)
+        val floorY = py(0.0, 0.0) + (rB * S * SIN).toFloat()
+        atop.shader = LinearGradient(
+            0f, topY, 0f, floorY,
+            intArrayOf(rgba(233, 248, 255, 0.18), rgba(233, 248, 255, 0.0), rgba(10, 40, 90, 0.42)),
+            floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP,
+        )
+        c.drawRect(box, atop)
+        atop.shader = null
+    }
+
+    private fun highlight(c: Canvas, water: ShallowWater, cu: Double, cv: Double, ru: Double, rv: Double, color: Int, alpha: Double) {
+        val cap = water.geometry.height + 0.3
+        val e = 0.04
+        path.rewind()
+        for (i in 0..40) {
+            val t = i / 40.0 * PI * 2
+            // Slightly crescent-shaped: flatten the lower edge
+            var u = cu + ru * cos(t)
+            var v = cv + rv * sin(t) * (if (sin(t) < 0) 0.55 else 1.0)
+            val gu = (water.height(u + e, v) - water.height(u - e, v)) / (2 * e) - tiltU
+            val gv = (water.height(u, v + e) - water.height(u, v - e)) / (2 * e) - tiltV
+            u -= gu * 0.6 + tiltU * 0.12
+            v -= gv * 0.6 + tiltV * 0.12
+            val r = hypot(u, v)
+            if (r > 0.96) { u *= 0.96 / r; v *= 0.96 / r }
+            val z = min(cap, water.level + water.height(u, v))
+            val rr = water.radiusAt(z)
+            val x = px(u * rr)
+            val y = py(v * rr, z)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        fill.color = color.withAlpha(alpha)
+        c.drawPath(path, fill)
+    }
+
+    private fun drawRim(c: Canvas, water: ShallowWater) {
+        val g = water.geometry
+        val x = px(0.0)
+        val y = py(0.0, g.height)
+        val rx = (g.rTop * S).toFloat()
+        val ry = rx * SIN
+        oval.set(x - rx, y - ry, x + rx, y + ry)
+        if (clear) {
+            // Thin moulded plastic lip
+            stroke.color = rgba(27, 34, 51, 0.55); stroke.strokeWidth = 4f
+            c.drawOval(oval, stroke)
+            stroke.color = rgba(232, 243, 255, 0.85); stroke.strokeWidth = 2f
+            c.drawOval(oval, stroke)
+        } else {
+            stroke.color = INK; stroke.strokeWidth = 7f
+            c.drawOval(oval, stroke)
+            stroke.color = CUP_LIGHT; stroke.strokeWidth = 4f
+            c.drawOval(oval, stroke)
+            // Rolled lip highlight on the near edge
+            oval.offset(0f, 0.8f)
+            stroke.color = CUP_SHADE; stroke.strokeWidth = 1.4f
+            c.drawArc(oval, 27f, 126f, false, stroke)
+            oval.offset(0f, -0.8f)
+        }
+
+        // Water running over the lip: contiguous runs as smooth arcs, in three layers
+        // (more water over the lip = wider and more opaque)
+        val n = LIP_SAMPLES
+        var any = false
+        for (s in 0 until n) {
+            val phi = s.toDouble() / n * PI * 2
+            overLip[s] = water.level + water.height(cos(phi) * 0.97, sin(phi) * 0.97) - g.height
+            if (overLip[s] > 0) any = true
+        }
+        if (!any) return
+        stroke.strokeCap = Paint.Cap.ROUND
+        val half = PI / n
+        for ((thr, width, alpha) in LIP_LAYERS) {
+            // Start the walk on a dry sample so runs never wrap; all wet means a full ring
+            var start = -1
+            for (s in 0 until n) if (overLip[s] <= thr) { start = s; break }
+            stroke.color = rgba(157, 213, 245, alpha)
+            stroke.strokeWidth = width
+            if (start < 0) {
+                c.drawOval(oval, stroke)
+                continue
+            }
+            var runFrom = -1
+            for (k in 1..n) {
+                val s = (start + k) % n
+                val wet = overLip[s] > thr && k < n
+                if (wet && runFrom < 0) runFrom = start + k
+                if (!wet && runFrom >= 0) {
+                    // Samples runFrom .. start+k-1 (unwrapped indices); screen angle is −phi
+                    val a0 = -((start + k - 1).toDouble() / n) * PI * 2 - half
+                    val a1 = -(runFrom.toDouble() / n) * PI * 2 + half
+                    c.drawArc(oval, Math.toDegrees(a0).toFloat(), Math.toDegrees(a1 - a0).toFloat(), false, stroke)
+                    runFrom = -1
+                }
+            }
+        }
+        stroke.strokeCap = Paint.Cap.BUTT
+    }
+
+    /** Drops behind the cup (y > 0) or in front of it. */
+    private fun drawDrops(c: Canvas, drops: List<Drop>, behind: Boolean) {
+        // Splats lie on the dash, under anything in the air: draw them first
+        for (i in drops.indices) {
+            val d = drops[i]
+            if (d.mode != Drop.Mode.SPLAT || (d.y > 0) != behind) continue
+            val x = px(d.x)
+            val y = py(d.y, d.z)
+            val r = max(1.1f, (d.size * S).toFloat())
+            val a = min(1.0, d.life * 1.6) * 0.75
+            fill.color = EDGE.withAlpha(a)
+            oval.set(x - r, y - r * SIN, x + r, y + r * SIN)
+            c.drawOval(oval, fill)
+            fill.color = LIGHT.withAlpha(a)
+            val hx = x - r * 0.25f
+            val hy = y - r * SIN * 0.25f
+            oval.set(hx - r * 0.35f, hy - r * SIN * 0.3f, hx + r * 0.35f, hy + r * SIN * 0.3f)
+            c.drawOval(oval, fill)
+        }
+        // Flying drops and runners, stretched along their screen-space velocity
+        stroke.color = INK
+        for (i in drops.indices) {
+            val d = drops[i]
+            if (d.mode == Drop.Mode.SPLAT || (d.y > 0) != behind) continue
+            if (d.mode == Drop.Mode.RUNNER && d.y > 0) continue
+            val x = px(d.x)
+            val y = py(d.y, d.z)
+            val r = max(1.1f, (d.size * S).toFloat())
+            val air = d.mode == Drop.Mode.AIR
+            val vx = d.vx * S
+            val vy = -d.vz * COS * S - d.vy * SIN * S
+            val stretch = if (air) min(2.4, 1 + hypot(vx, vy) / 900).toFloat() else 1.3f
+            val ang = if (air) Math.toDegrees(atan2(vy, vx)).toFloat() else 90f
+            c.save()
+            c.translate(x, y)
+            c.rotate(ang)
+            oval.set(-r * stretch, -r, r * stretch, r)
+            fill.color = MID
+            c.drawOval(oval, fill)
+            stroke.strokeWidth = r / 5
+            c.drawOval(oval, stroke)
+            fill.color = SHINE
+            c.drawCircle(-r * 0.2f, -r * 0.35f, r * 0.32f, fill)
+            c.restore()
+        }
+    }
+
+    private companion object {
+        /** Water over the lip: cm over the rim, line width, alpha, per layer. */
+        val LIP_LAYERS = listOf(Triple(0.0, 4f, 0.4), Triple(0.1, 6f, 0.4), Triple(0.2, 8f, 0.85))
+    }
+
+    private fun put(v: Int, idx: Int): Int {
+        verts[v] = sx[idx]
+        verts[v + 1] = sy[idx]
+        return v + 2
+    }
+}
