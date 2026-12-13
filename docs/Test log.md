@@ -440,3 +440,52 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
   - frame rate on the A52.
 - **Next:** install on the A52 next to the Capacitor app (`adb install -r native-android/app/build/outputs/apk/release/app-release.apk`) and compare the two on the same drive.
 
+## First real drive on sensors (Capacitor app, A52)
+13 Dec. The log was read over USB from the running app and saved as `drive-log-2026-12-13.txt`. About 54 minutes in total: 45 minutes of driving, then 7 minutes parked.
+- **The drive itself (1:02 to 46:34):** steady almost all the time.
+  - About 10 short Sloshing moments, each 0.2–3 s.
+  - One spill, at 34 km/h (32:58), of less than 0.1 ml.
+  - GPS was ok (±4 m) and motion arrived at 59 Hz.
+- **Performance:** 79 fps mean, 12.6 ms frames, p95 22 ms, physics 0.8 ms. A 45 ms frame now and then.
+- **Problem 1, a wrong mount at launch:**
+  - Auto-calibration ran 1.4 s after start while the phone was still being handled. It measured up = (0.13, 0.56, 0.82) with noise 0.52 and a "phone was moving" warning.
+  - The real mount, measured by hand at 0:59, was (−0.01, 0.99, 0.15), about 45° away. So the app saw the car as permanently tilted.
+  - That led to two spills at 1–4 km/h: 4.6 ml, then 49 ml (19%).
+- **Problem 2, a stale mount after the drive:**
+  - The app was in the background from 46:34 to 50:28, and the phone came back in a different position: about 35° from the mount, later measured as (−0.01, 0.72, 0.69).
+  - The first frame back lost 77% (196 ml) at 0 km/h. After that it kept spilling and showing Floating until the cup was tapped to recalibrate at 53:02.
+  - The physics behaved correctly for what it was told. The input was wrong.
+- **Problem 3, log noise:** dragging the volume slider during a spill logged "Spill started" about 40 times in 3 s. Each slider step resets the spill bookkeeping. The native app has the same code.
+- **Can't tell from this log:** how hard the driving was. The log records state changes, not peak forces, so "steady" could mean smooth driving or a model that's too calm.
+- **Proposed fixes, not made yet:**
+  - re-measure the mount automatically when the car is stopped, the phone is still and it sits more than about 10° from the stored mount (also on return from the background);
+  - don't auto-calibrate while the phone is moving;
+  - rebase the spill bookkeeping instead of resetting it when the volume changes;
+  - log a per-drive summary: peak g in each direction, time spent sloshing, ml lost.
+
+## Fix: mount watch, slider spill log, drive summary (both apps)
+13 Dec, after the first real drive.
+- **Mount watch** (`vehicle/mountWatch.ts`, and `sensors/MountWatch.kt` in the native app): checks all the time that the measured mount still fits how the phone sits.
+  - **First measurement:** waits until the phone is still. That means 1 s if GPS says stopped, 2 s if speed is unknown. Before, it ran at a fixed 0.6 s after start, even while the phone was being handled.
+  - **Measured again** once the car is stopped and the phone is still, in three cases:
+    - the last mount was noisy (measured on the move);
+    - the phone rests more than 10° off the mount while stopped;
+    - it comes back from the background in another position.
+  - **Water held level** while the mount is in doubt: with no mount, while measuring, back from the background (immediately), off the mount at a stop (after 0.3 s), and with a noisy mount until 5 s of driving.
+  - **Moving** (GPS above 2 km/h), 10° off can be a corner or a hill, so it's never judged as a moved phone. A noisy mount is trusted after 5 s of driving rather than holding the water forever.
+- **Slider during a spill:** rebases the spill bookkeeping instead of starting a new episode at every step.
+- **Drive summary:**
+  - a drive starts above 10 km/h and ends after a minute below 2 km/h;
+  - it logs "Drive: 12.4 km in 23 min · peak brake/accel/side g · sloshing time · spills, ml lost";
+  - "Drive so far" is logged when the app goes to the background;
+  - peaks only count while the mount is trusted;
+  - the stats panel shows the live drive and the mount's angle off ("· held" while holding).
+- **Tests:**
+  - web: 55 pass, 6 new. They cover waiting while handled, a phone knocked 25° at a stop, a return from the background 35° off, a 10 s 0.3 g corner with and without GPS (no hold), a noisy mount, and the drive summary.
+  - native: the same 6, 19 pass.
+- **One tradeoff found by the tests:** a phone knocked 25° in its mount at a stop still loses about 4% before the hold (0.3 s). That can't be told apart from the end of a braking stop while GPS lags. With the old code it also lost about 5%, but then stayed tilted until recalibrated by hand.
+- **On the A52:** both apps installed. The native app is now 2.1.0.
+  - **Native:** "Phone still: measuring the mount" at 1.5 s, noise 0.00. Home and back with the phone unmoved: no re-measure, water 100%. 90 fps (11.3 ms frames, p95 11.2), motion at 101 Hz, physics 0.34 ms.
+  - **Capacitor:** measured at 1.8 s, noise 0.02. 64 fps, motion at 60 Hz.
+- **Not tested yet:** a drive with the new code, a phone moved in a real mount, and the drive summary on the road.
+

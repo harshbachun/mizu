@@ -1,5 +1,6 @@
 import type { Forces } from '../sim/types'
 import { frameFromGravity, toForces, type MountFrame, type Vec3 } from '../input/motion'
+import { MountWatch } from './mountWatch'
 import type { Car } from './types'
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
@@ -29,6 +30,10 @@ export class SensorCar implements Car {
   frame: MountFrame | null = null
   /** How much the readings varied while the frame was measured, m/s² (RMS). */
   mountNoise = 0
+  /** Checks the mount still fits; holds the water level while it doesn't. */
+  readonly watch = new MountWatch()
+  /** 0..1: how much the forces are held back (eased, so a hold doesn't hit the water like a step). */
+  hold = 1
 
   private heaveV = 0
   private sum: Vec3 = { x: 0, y: 0, z: 0 }
@@ -36,12 +41,19 @@ export class SensorCar implements Car {
   private n = 0
   private collecting = false
 
+  /** Back from the background: hold the water at once until the mount is checked. */
+  resumed() {
+    this.watch.resumed()
+    this.hold = 1
+  }
+
   /** Start measuring the mount. Keep the car still. */
   beginMount() {
     this.sum = { x: 0, y: 0, z: 0 }
     this.sumSq = 0
     this.n = 0
     this.collecting = true
+    this.watch.measuring()
   }
 
   /** Finish measuring: the average reading becomes "up". False with too few readings. */
@@ -68,11 +80,16 @@ export class SensorCar implements Car {
       this.sumSq += reading.x * reading.x + reading.y * reading.y + reading.z * reading.z
       this.n++
     }
+    this.watch.step(dt, reading, this.frame, this.mountNoise, gpsSpeed, this.collecting)
+    // Hold quickly (forces that can't be trusted are emptying the cup), release gently
+    const holdTo = this.watch.holding ? 1 : 0
+    this.hold += (holdTo - this.hold) * ease(dt, holdTo > this.hold ? 0.06 : 0.25)
     if (reading && this.frame) {
       const g = toForces(reading, this.frame)
-      f.ax = g.ax
-      f.ay = g.ay
-      f.az = g.az
+      const k = 1 - this.hold
+      f.ax = g.ax * k
+      f.ay = g.ay * k
+      f.az = g.az * k
     } else {
       f.ax = f.ay = f.az = 0
     }

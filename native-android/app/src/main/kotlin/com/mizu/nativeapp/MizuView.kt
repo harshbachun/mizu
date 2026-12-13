@@ -25,7 +25,9 @@ import android.widget.Toast
 import com.mizu.nativeapp.render.CupRenderer
 import com.mizu.nativeapp.render.SCENE_W
 import com.mizu.nativeapp.render.Theme
+import com.mizu.nativeapp.sensors.DriveStats
 import com.mizu.nativeapp.sensors.GpsSpeed
+import com.mizu.nativeapp.sensors.MountReason
 import com.mizu.nativeapp.sensors.MotionSensor
 import com.mizu.nativeapp.sensors.SensorCar
 import com.mizu.nativeapp.sim.Calibration
@@ -74,6 +76,8 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private var running = false
     /** Spill episodes for the log: water fraction when the first drop left, or −1. */
     private var spillFrom = -1.0
+    private val drive = DriveStats()
+    private var startedOnce = false
     private var fillMl = prefs.getInt("fillMl", FILL_DEFAULT).coerceIn(FILL_MIN, FILL_MAX)
     private var fillLogged = fillMl
     private var reduceMotion = false
@@ -120,8 +124,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         motion.onFirstReading = {
             post {
                 diag.log("Motion sensor on: ${motion.accelerometer?.name ?: "?"}", Diag.Kind.INFO)
-                // Let the low-pass settle, then measure how the phone sits
-                postDelayed({ if (calibration.phase == Calibration.Phase.IDLE && car.frame == null) calibration.start() }, 600)
+                // The mount watch measures how the phone sits once it's still (sensors/MountWatch.kt)
             }
         }
         gps.onStatus = { s -> diag.log("GPS: ${s.label}", if (s == GpsSpeed.Status.DENIED || s == GpsSpeed.Status.UNAVAILABLE) Diag.Kind.WARN else Diag.Kind.INFO) }
@@ -150,6 +153,9 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         if (running) return
         running = true
         lastFrameNs = 0L
+        // Back from the background, the phone may sit differently: hold the water until that's checked
+        if (startedOnce) car.resumed()
+        startedOnce = true
         if (!motion.start()) diag.log("Motion sensor didn't start", Diag.Kind.ERROR)
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -160,6 +166,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         gps.stop()
         Choreographer.getInstance().removeFrameCallback(this)
         diag.log("Paused", Diag.Kind.INFO)
+        if (drive.active) diag.log("Drive so far: ${drive.s}", Diag.Kind.INFO)
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -209,10 +216,25 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         }
         val phys = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
         if (hud.update(dtMs / 1000, felt, water, particles, calibration, car.speed, reduceMotion)) spillBuzz()
+        val why = car.watch.wants
+        if (why != null && calibration.phase == Calibration.Phase.IDLE && dialog == null) {
+            val off = car.watch.offAngle.roundToInt()
+            diag.log(when (why) {
+                MountReason.FIRST -> "Phone still: measuring the mount"
+                MountReason.NOISY -> "The mount was measured on the move: measuring again"
+                MountReason.MOVED -> "Phone moved in its mount ($off° off): measuring again"
+                MountReason.RESUME -> "Back from the background, phone $off° off: measuring again"
+            }, if (why == MountReason.FIRST) Diag.Kind.INFO else Diag.Kind.WARN)
+            calibration.start()
+        }
+        val counting = car.hold < 0.05 && calibration.phase == Calibration.Phase.IDLE
+        val sloshing = hud.state == Hud.State.SLOSH || hud.state == Hud.State.SPILL
+        drive.step(min(0.1, dtMs / 1000), car.speed, felt, counting, sloshing)?.let { diag.log("Drive: $it") }
         // A logged spill lasts as long as the pill says Spilling, so one slosh is one entry
         if (spillFrom >= 0 && hud.state != Hud.State.SPILL && particles.sinceSpill >= SPILL_HOLD) {
             val left = water.fraction()
             diag.log("Spill ended: ${lossText(spillFrom - left)}, ${"%.1f".format(left * 100)}% left", Diag.Kind.WARN)
+            drive.spill((spillFrom - left) * water.geometry.mlAt(water.fullLevel))
             spillFrom = -1.0
         }
         if (dtMs > 0) diag.frame(dtMs, phys)
@@ -340,7 +362,8 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         fillHaptic(fillMl, next)
         fillMl = next
         water.setFill(water.geometry.levelFor(fillMl.toDouble()))
-        spillFrom = -1.0
+        // Mid-spill, keep the episode and measure it from the new fill (a reset logged a new spill per step)
+        if (spillFrom >= 0) spillFrom = water.fraction()
         prefs.edit().putInt("fillMl", fillMl).apply()
     }
 
@@ -424,7 +447,8 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
             "calib" to calibration.phase.name.lowercase(),
             "motion" to if (motion.latest() != null) "%.0f Hz".format(motion.rate) else "none",
             "forces" to "$felt g",
-            "mount" to if (car.frame != null) "noise %.2f".format(car.mountNoise) else "not measured",
+            "mount" to (if (car.frame != null) "%.2f · %.0f° off".format(car.mountNoise, car.watch.offAngle) else "not measured") + if (car.watch.holding) " · held" else "",
+            "drive" to if (drive.active) "%.1f km · %.2f/%.2f/%.2f g".format(drive.s.km, drive.s.brake, drive.s.accel, drive.s.side) else "none",
             "gps" to gps.status.label + (gps.accuracy?.let { " ±${it.roundToInt()} m" } ?: ""),
             "drops" to particles.drops.size.toString(),
             "fill" to "$fillMl ml",

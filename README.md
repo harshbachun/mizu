@@ -7,19 +7,19 @@ Mizu is a driving-smoothness trainer based on the old street-racing trick of dri
 | Folder | What it is |
 |---|---|
 | [`app/`](app) | The web app (Vite + TypeScript, Canvas 2D). Runs in a browser with a demo car, and on Android through Capacitor (`app/android`, package `com.mizu.watercup`). |
-| [`native-android/`](native-android) | **Mizu Native 2.0.0**: the same app rewritten natively in Kotlin (package `com.mizu.nativeapp`). It installs alongside the Capacitor app. |
+| [`native-android/`](native-android) | **Mizu Native 2.1.0**: the same app rewritten natively in Kotlin (package `com.mizu.nativeapp`). It installs alongside the Capacitor app. |
 | [`releases/`](releases) | Ready-to-install APK of Mizu Native. |
 | [`docs/`](docs) | Design notes, the test log, and research (water engines, the water-cup technique, building for iPhone). |
 
 ## Install on Android
 
-Download [`releases/mizu-native-2.0.0.apk`](releases/mizu-native-2.0.0.apk) to the phone and open it. You'll need to allow installing apps from that source. Or install it from a computer:
+Download [`releases/mizu-native-2.1.0.apk`](releases/mizu-native-2.1.0.apk) to the phone and open it. You'll need to allow installing apps from that source. Or install it from a computer:
 
 ```
-adb install -r releases/mizu-native-2.0.0.apk
+adb install -r releases/mizu-native-2.1.0.apk
 ```
 
-Android 10 or later, with an accelerometer. Put the phone in a mount, screen towards you, and keep it still for a moment at launch. Mizu measures how the phone sits and treats that as level. Tap the cup to measure again.
+Android 10 or later, with an accelerometer. Put the phone in a mount, screen towards you, and keep it still for a moment at launch. Mizu measures how the phone sits and treats that as level. Mizu measures it again by itself if the phone moves in the mount, at the next stop. Tap the cup to measure again by hand.
 
 The APK is signed with a development key. Before publishing to a store, sign it with your own key (see [`native-android`](#native-android-app)).
 
@@ -36,7 +36,7 @@ npm run dev
 Open http://localhost:5173. In the browser a demo car drives itself: the keyboard or an Xbox controller drives it, and you can switch between iPhone and Android phone frames. Add `?app` to the URL for the full-screen app layout.
 
 ```
-npm test          # 49 headless tests (physics, sensors, controller, UI)
+npm test          # 55 headless tests (physics, sensors, controller, UI)
 npm run build     # type check + production build into app/dist
 ```
 
@@ -46,7 +46,7 @@ Needs JDK 17+ (Android Studio's bundled JBR works) and the Android SDK (API 37).
 
 ```
 cd native-android
-./gradlew testDebugUnitTest      # 13 physics and sensor tests on the JVM
+./gradlew testDebugUnitTest      # 19 physics, sensor and mount tests on the JVM
 ./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
 ```
 

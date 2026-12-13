@@ -16,6 +16,7 @@ import { onCupTap } from './ui/cupTap'
 import { Calibration } from './sim/calibration'
 import { buzz } from './ui/haptics'
 import { Diag } from './ui/diag'
+import { DriveStats, driveText } from './vehicle/driveStats'
 
 const STEP = 1 / 120
 const diag = new Diag()
@@ -170,7 +171,8 @@ fillRange.addEventListener('input', () => {
   fillHaptic(fill, next)
   fill = next
   water.setFill(levelFor(fill))
-  spillFrom = -1
+  // Mid-spill, keep the episode and measure it from the new fill (a reset logged a new spill per step)
+  if (spillFrom >= 0) spillFrom = water.fraction()
   localStorage.setItem('mizu.fillMl', String(fill))
   showFill()
 })
@@ -312,11 +314,25 @@ if (sensorMode) {
       return
     }
     diag.log(`Motion sensor on`, 'info')
-    // Let the low-pass settle, then measure how the phone sits
-    setTimeout(() => calibration.phase === 'idle' && !sensorCar.frame && calibration.start(), 600)
+    // The mount watch measures how the phone sits once it's still (see vehicle/mountWatch.ts)
   })
   gps.onStatus((s) => diag.log(`GPS: ${s}`, s === 'denied' || s === 'unavailable' ? 'warn' : 'info'))
   gps.start()
+}
+
+// Back from the background, the phone may sit differently; hold the water until that's checked
+const drive = new DriveStats()
+document.addEventListener('visibilitychange', () => {
+  if (!sensorMode) return
+  if (document.hidden) {
+    if (drive.active) diag.log(`Drive so far: ${driveText(drive.s)}`, 'info')
+  } else sensorCar.resumed()
+})
+const MOUNT_WHY = {
+  first: () => 'Phone still: measuring the mount',
+  noisy: () => 'The mount was measured on the move: measuring again',
+  moved: (off: number) => `Phone moved in its mount (${off}° off): measuring again`,
+  resume: (off: number) => `Back from the background, phone ${off}° off: measuring again`,
 }
 
 let felt: Forces = { ax: 0, ay: 0, az: 0 }
@@ -351,10 +367,21 @@ function frame(now: number) {
   const phys = performance.now() - t0
   renderer.draw(car, water, particles)
   hud.update(felt, water, particles, car.speed)
+  if (sensorMode) {
+    const why = sensorCar.watch.wants
+    if (why && calibration.phase === 'idle' && !alert.open) {
+      diag.log(MOUNT_WHY[why](Math.round(sensorCar.watch.offAngle)), why === 'first' ? 'info' : 'warn')
+      calibration.start()
+    }
+    const counting = sensorCar.hold < 0.05 && calibration.phase === 'idle'
+    const ended = drive.step(Math.min(0.1, dt / 1000), car.speed, felt, counting, hud.sloshing)
+    if (ended) diag.log(`Drive: ${driveText(ended)}`)
+  }
   // A logged spill lasts as long as the pill says Spilling, so one slosh is one entry
   if (spillFrom >= 0 && !hud.spilling && particles.sinceSpill >= SPILL_HOLD) {
     const left = water.fraction()
     diag.log(`Spill ended: ${lossText(spillFrom - left)}, ${(left * 100).toFixed(1)}% left`, 'warn')
+    drive.spill((spillFrom - left) * mlAt(water.fullLevel))
     spillFrom = -1
   }
   diag.frame(dt, phys)
@@ -404,7 +431,8 @@ diag.stats = () => {
       ? ([
           ['motion', motion.value ? `${motion.rate.toFixed(0)} Hz` : 'none'],
           ['forces', `${felt.ax.toFixed(2)} ${felt.ay.toFixed(2)} ${felt.az.toFixed(2)} g`],
-          ['mount', sensorCar.frame ? `noise ${sensorCar.mountNoise.toFixed(2)}` : 'not measured'],
+          ['mount', (sensorCar.frame ? `noise ${sensorCar.mountNoise.toFixed(2)} · ${sensorCar.watch.offAngle.toFixed(0)}° off` : 'not measured') + (sensorCar.watch.holding ? ' · held' : '')],
+          ['drive', drive.active ? `${drive.s.km.toFixed(1)} km · ${drive.s.brake.toFixed(2)}/${drive.s.accel.toFixed(2)}/${drive.s.side.toFixed(2)} g` : 'none'],
           ['gps', gps.accuracy == null ? gps.status : `${gps.status} ±${Math.round(gps.accuracy)} m`],
         ] as [string, string][])
       : []),

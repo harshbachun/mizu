@@ -22,6 +22,7 @@ const { Particles, Z_CONSOLE } = await load('/src/sim/particles.ts')
 const { Calibration } = await load('/src/sim/calibration.ts')
 const { frameFromGravity, toForces, MotionSensor, G } = await load('/src/input/motion.ts')
 const { SensorCar } = await load('/src/vehicle/sensorCar.ts')
+const { DriveStats, driveText } = await load('/src/vehicle/driveStats.ts')
 
 const DT = 1 / 120
 /** Smooth 0→1 over T seconds, like a real car's lag, so tests don't hit the water with a step. */
@@ -535,6 +536,125 @@ test('sensors: a real braking stop through SensorCar sloshes forwards and settle
   }
   ok(minMargin < w.margin - 0.1, 'the surface moved')
   near(w.fraction(), 1, 1e-9, 'a gentle stop keeps every drop')
+})
+
+// The mount watch. Phone in a mount leaning back by `deg`, at rest (m/s², phone axes)
+const leaning = (deg) => v3(0, G * Math.cos(rot(deg)), G * Math.sin(rot(deg)))
+function mounted(deg = 15) {
+  const c = new SensorCar()
+  for (let i = 0; i < 240; i++) c.step(DT, leaning(deg), 0) // still, stopped: asks for the first mount
+  ok(c.watch.wants === 'first', `first mount wanted, got ${c.watch.wants}`)
+  c.beginMount()
+  for (let i = 0; i < 180; i++) c.step(DT, leaning(deg), 0)
+  ok(c.endMount(), 'mount measured')
+  for (let i = 0; i < 180; i++) c.step(DT, leaning(deg), 0)
+  ok(!c.watch.holding && c.hold < 0.05, 'released after the measurement')
+  return c
+}
+
+test('mount watch: waits for a still phone before the first measurement', () => {
+  const c = new SensorCar()
+  // Being handled: a 0.6 g wobble for 3 s, GPS unknown
+  for (let i = 0; i < 360; i++) {
+    c.step(DT, v3(0.6 * G * Math.sin(i / 7), G * Math.cos(rot(15)), G * Math.sin(rot(15)) + 0.4 * G * Math.cos(i / 11)), null)
+    ok(c.watch.wants == null, `no measurement while handled (t=${(i * DT).toFixed(2)} s)`)
+  }
+  ok(c.watch.holding, 'water held while there is no mount')
+  let t = 0
+  while (c.watch.wants == null && t < 5) { c.step(DT, leaning(15), null); t += DT }
+  ok(c.watch.wants === 'first' && t > 2 && t < 4, `measured once still for 2 s (after ${t.toFixed(2)} s)`)
+})
+
+test('mount watch: phone moved at a stop holds the water, then measures again', () => {
+  const c = mounted(15)
+  const w = new ShallowWater()
+  let wanted = null, t = 0
+  // Knocked back to 40° while the car stands: an old mount reads that as a 0.4 g slope
+  for (; t < 5 && !wanted; t += DT) {
+    const f = c.step(DT, leaning(40), 0)
+    w.step(DT, f)
+    wanted = c.watch.wants
+  }
+  ok(wanted === 'moved', `asked to measure again, got ${wanted} after ${t.toFixed(2)} s`)
+  // The knock itself sloshes some out before the hold (a braking stop looks the same for 0.3 s)
+  ok(w.fraction() > 0.94, `most water stayed in: ${(w.fraction() * 100).toFixed(1)}%`)
+  // Without the watch the old mount would read a 0.42 g slope for as long as the phone sits there
+  near(toForces(leaning(40), c.frame).ay, -Math.sin(rot(25)), 0.01, 'old mount: phantom slope')
+  const kept = w.fraction()
+  near(c.watch.offAngle, 25, 1, 'angle off the mount')
+  c.beginMount()
+  for (let i = 0; i < 180; i++) w.step(DT, c.step(DT, leaning(40), 0))
+  c.endMount()
+  for (let i = 0; i < 180; i++) w.step(DT, c.step(DT, leaning(40), 0))
+  ok(c.watch.offAngle < 1 && !c.watch.holding, 'new mount fits; water released')
+  const rest = c.step(DT, leaning(40), 0)
+  ok(Math.hypot(rest.ax, rest.ay, rest.az) < 0.01, 'new mount: the phone at rest reads level again')
+  near(w.fraction(), kept, 1e-6, 'nothing more lost while re-measuring')
+})
+
+test('mount watch: back from the background in another position (the 196 ml spill)', () => {
+  const c = mounted(15)
+  const w = new ShallowWater()
+  c.resumed()
+  let wanted = null
+  for (let t = 0; t < 4 && !wanted; t += DT) {
+    w.step(DT, c.step(DT, leaning(50), null))
+    wanted = c.watch.wants
+  }
+  ok(wanted === 'resume', `asked to measure again, got ${wanted}`)
+  ok(w.fraction() > 0.995, `the water stayed in: ${(w.fraction() * 100).toFixed(2)}%`)
+  // Same position as before: released after a second, nothing to measure
+  const d = mounted(15)
+  d.resumed()
+  for (let i = 0; i < 300; i++) d.step(DT, leaning(15), null)
+  ok(!d.watch.holding && d.watch.wants == null, 'unmoved phone: released, no measurement')
+})
+
+test('mount watch: a long corner at speed is not taken for a moved phone', () => {
+  for (const gps of [20, null]) {
+    const c = mounted(15)
+    const f0 = c.frame
+    for (let i = 0; i < 1200; i++) {
+      // 0.3 g to the right for 10 s: the reading leans 17° off the mount
+      const r = leaning(15)
+      const s = c.step(DT, v3(r.x + 0.3 * G * f0.right.x, r.y + 0.3 * G * f0.right.y, r.z + 0.3 * G * f0.right.z), gps)
+      ok(!c.watch.holding && c.watch.wants == null, `GPS ${gps}: no hold or measurement in a corner (t=${(i * DT).toFixed(2)})`)
+      if (i === 1199) near(s.ax, 0.3, 0.01, 'corner force reaches the water')
+    }
+  }
+})
+
+test('mount watch: a mount measured on the move is measured again, or trusted once driving', () => {
+  const c = new SensorCar()
+  c.beginMount()
+  for (let i = 0; i < 180; i++) c.step(DT, v3(0.4 * G * Math.sin(i / 6), G, 0.3 * G * Math.cos(i / 9)), null)
+  c.endMount()
+  ok(c.mountNoise > 0.5, 'noisy mount')
+  for (let i = 0; i < 300; i++) c.step(DT, v3(0, G, 0), 0)
+  ok(c.watch.holding && c.watch.wants === 'noisy', `held, and measured again when still (wants ${c.watch.wants})`)
+  for (let i = 0; i < 660; i++) c.step(DT, v3(0, G, 0.05 * G * Math.sin(i / 5)), 15)
+  ok(!c.watch.holding, 'trusted after 5 s of driving')
+})
+
+test('drive stats: starts above 10 km/h, records peaks, ends after a minute stopped', () => {
+  const d = new DriveStats()
+  ok(d.step(0.1, 2, ZERO, true, false) == null && !d.active, 'not started at walking pace')
+  let ended = null
+  for (let i = 0; i < 6000 && !ended; i++) {
+    const t = i * 0.1
+    const v = t < 300 ? 15 : 0
+    const f = t > 100 && t < 102 ? { ax: 0.25, ay: 0, az: 0 } : t > 298 && t < 300 ? { ax: 0, ay: -0.42, az: 0 } : ZERO
+    if (t > 200 && t < 202) d.spill(3)
+    ended = d.step(0.1, v, f, !(t > 150 && t < 151), t > 100 && t < 104)
+    if (t > 150 && t < 151) d.step(0, v, { ax: 0.9, ay: 0.9, az: 0 }, false, false) // held: not counted
+  }
+  ok(ended, 'drive ended')
+  near(ended.km, 4.5, 0.01, 'distance')
+  near(ended.seconds, 300, 0.2, 'duration without the final minute')
+  near(ended.brake, 0.42, 1e-9, 'peak brake'); near(ended.side, 0.25, 1e-9, 'peak side'); near(ended.accel, 0, 1e-9, 'peak accel')
+  near(ended.sloshing, 4, 0.2, 'sloshing time')
+  ok(ended.spills > 0 && ended.ml > 0, 'spills counted')
+  ok(driveText(ended).startsWith('4.5 km in 5 min'), driveText(ended))
 })
 
 // ---------------------------------------------------------------- run

@@ -24,7 +24,9 @@ The Android app wraps the web app with Capacitor 9.2: the same code runs full sc
 - **Forces (`input/motion.ts`):**
   - **Readings:** the accelerometer (`devicemotion`, about 60 per second, gravity included), smoothed by two low-pass stages of about 2 Hz each (80 ms time constants). Driving forces are slower than that and pass through. A hand or engine shake near the water's own slosh frequency (3.4 Hz) is cut to about a quarter, so it can't keep the water ringing.
   - **Mount frame:** measured while the car stands still, for 1.5 s. The average reading is "up". Forward is assumed: out of the back of the phone when it stands in a mount with the screen towards you, or the top of the phone when it lies flat. Right follows from those two. Each reading is then turned into the same sideways, forwards and vertical g that the demo car produces.
-- **Calibration:** runs automatically once readings arrive at launch, and again whenever you tap the cup. With sensors it measures the mount frame and doesn't subtract a force offset (`Calibration.captureOffset = false`). If the readings varied more than 0.5 m/s² while measuring, the log warns that the phone was moving.
+- **Calibration:** runs automatically once the phone is still after launch (see the mount watch below), and again whenever you tap the cup. With sensors it measures the mount frame and doesn't subtract a force offset (`Calibration.captureOffset = false`). If the readings varied more than 0.5 m/s² while measuring, the log warns that the phone was moving.
+- **Mount watch (`vehicle/mountWatch.ts`):** the mount is measured automatically once the phone is still. It's measured again when it stops fitting: noisy, moved more than 10° at a stop, or after the background in another position. Meanwhile the water is held level, so a stale mount can't empty the cup. Details in [[Test log]].
+- **Drive summary (`vehicle/driveStats.ts`):** each drive (above 10 km/h until a minute stopped) is logged with distance, time, peak brake/accel/side g, sloshing time and spills.
 - **Speed (`input/gps.ts`):** from GPS (`watchPosition`, high accuracy), eased over 0.5 s because fixes arrive about once a second. Until there's a fix with a speed, the gauge shows "–" and the road stands still. The app asks for location permission at first launch.
 - **The car (`vehicle/sensorCar.ts`):** the same interface as the demo car (`vehicle/types.ts`, `Car`), so the scene and HUD don't care which drives them. The camera's pitch, roll and bob, and the road's bend, follow the measured forces.
 - **Controller in the app:** it no longer drives. A and B still answer dialogs, and Menu/Y refills the cup.
@@ -53,7 +55,7 @@ The APK lands in `app/android/app/build/outputs/apk/debug/app-debug.apk`. To ins
 - **Capacitor config (`app/capacitor.config.json`):** `SystemBars.hidden` is on. Without it, Capacitor's own SystemBars plugin shows the bars again as the app starts.
 - **Still the Capacitor defaults:** the app icon and the name "Mizu".
 
-## Native Android app (v2.0.0)
+## Native Android app (v2.1.0)
 A second Android app, written natively in Kotlin, separate from the Capacitor one. The project is in `native-android/`; the package is `com.mizu.nativeapp` and the home-screen name is "Mizu Native". It installs next to the Capacitor app (`com.mizu.watercup`), which is unchanged.
 
 - **Same behaviour as the web app in sensor mode:** the same water model, calibration, drops, scene, cup, HUD, volume slider (50–310 ml, 250 ml default), see-through cup, diagnostics panel and calibrate dialog. The physics files are line-for-line ports of `app/src/sim`, `input/motion.ts` and `vehicle/sensorCar.ts`.

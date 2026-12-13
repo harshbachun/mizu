@@ -37,6 +37,11 @@ class SensorCar {
     /** How much the readings varied while the frame was measured, m/s² (RMS). */
     var mountNoise = 0.0
         private set
+    /** Checks the mount still fits; holds the water level while it doesn't. */
+    val watch = MountWatch()
+    /** 0..1: how much the forces are held back (eased, so a hold doesn't hit the water like a step). */
+    var hold = 1.0
+        private set
 
     private var heaveV = 0.0
     private var sx = 0.0; private var sy = 0.0; private var sz = 0.0
@@ -44,12 +49,19 @@ class SensorCar {
     private var n = 0
     private var collecting = false
 
+    /** Back from the background: hold the water at once until the mount is checked. */
+    fun resumed() {
+        watch.resumed()
+        hold = 1.0
+    }
+
     /** Start measuring the mount. Keep the car still. */
     fun beginMount() {
         sx = 0.0; sy = 0.0; sz = 0.0
         sumSq = 0.0
         n = 0
         collecting = true
+        watch.measuring()
     }
 
     /** Finish measuring: the average reading becomes "up". False with too few readings. */
@@ -73,8 +85,16 @@ class SensorCar {
             sumSq += reading dot reading
             n++
         }
+        watch.step(dt, reading, frame, mountNoise, gpsSpeed, collecting)
+        // Hold quickly (forces that can't be trusted are emptying the cup), release gently
+        val holdTo = if (watch.holding) 1.0 else 0.0
+        hold += (holdTo - hold) * ease(dt, if (holdTo > hold) 0.06 else 0.25)
         val fr = frame
-        if (reading != null && fr != null) toForces(reading, fr, f) else f.set(0.0, 0.0, 0.0)
+        if (reading != null && fr != null) {
+            toForces(reading, fr, f)
+            val k = 1 - hold
+            f.set(f.ax * k, f.ay * k, f.az * k)
+        } else f.set(0.0, 0.0, 0.0)
 
         // GPS speed jumps once a second; ease it so the gauge and road don't step
         speed = when {

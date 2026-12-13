@@ -57,6 +57,8 @@ export class Hud {
   onRefill: () => void = () => {}
   /** Is the pill showing Spilling? The diagnostics log ends a spill when this turns false. */
   get spilling() { return this.state === 'spill' }
+  /** Water visibly moving: the pill shows Sloshing or Spilling. */
+  get sloshing() { return this.state === 'slosh' || this.state === 'spill' }
   /** Set by main: told whenever the status pill changes. */
   onState: (label: string) => void = () => {}
 

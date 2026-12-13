@@ -1,6 +1,8 @@
 package com.mizu.nativeapp
 
+import com.mizu.nativeapp.sensors.DriveStats
 import com.mizu.nativeapp.sensors.G
+import com.mizu.nativeapp.sensors.MountReason
 import com.mizu.nativeapp.sensors.MotionFilter
 import com.mizu.nativeapp.sensors.SensorCar
 import com.mizu.nativeapp.sensors.Vec3
@@ -191,4 +193,122 @@ class PhysicsTest {
         assertTrue("surface moved", minMargin < restMargin - 0.1)
         assertEquals(1.0, w.fraction(), 1e-9)
     }
+
+    // ------------------------------------------------------------ mount watch (same cases as the web tests)
+
+    private fun leaning(deg: Double) = Vec3(0.0, G * cos(rad(deg)), G * sin(rad(deg)))
+
+    private fun mounted(deg: Double = 15.0): SensorCar {
+        val c = SensorCar()
+        repeat(240) { c.step(dt, leaning(deg), 0.0) }
+        assertEquals(MountReason.FIRST, c.watch.wants)
+        c.beginMount()
+        repeat(180) { c.step(dt, leaning(deg), 0.0) }
+        assertTrue(c.endMount())
+        repeat(180) { c.step(dt, leaning(deg), 0.0) }
+        assertTrue("released after the measurement", !c.watch.holding && c.hold < 0.05)
+        return c
+    }
+
+    @Test fun `mount watch waits for a still phone before the first measurement`() {
+        val c = SensorCar()
+        for (i in 0 until 360) {
+            c.step(dt, Vec3(0.6 * G * sin(i / 7.0), G * cos(rad(15.0)), G * sin(rad(15.0)) + 0.4 * G * cos(i / 11.0)), null)
+            assertEquals("no measurement while handled", null, c.watch.wants)
+        }
+        assertTrue("held with no mount", c.watch.holding)
+        var t = 0.0
+        while (c.watch.wants == null && t < 5) { c.step(dt, leaning(15.0), null); t += dt }
+        assertEquals(MountReason.FIRST, c.watch.wants)
+        assertTrue("after $t s", t > 2 && t < 4)
+    }
+
+    @Test fun `mount watch - phone moved at a stop holds the water, then measures again`() {
+        val c = mounted()
+        val w = ShallowWater(seeded(7))
+        var wanted: MountReason? = null
+        var t = 0.0
+        while (t < 5 && wanted == null) { w.step(dt, c.step(dt, leaning(40.0), 0.0)); wanted = c.watch.wants; t += dt }
+        assertEquals(MountReason.MOVED, wanted)
+        assertTrue("most water stayed in: ${w.fraction()}", w.fraction() > 0.94)
+        assertEquals(25.0, c.watch.offAngle, 1.0)
+        val kept = w.fraction()
+        c.beginMount()
+        repeat(180) { w.step(dt, c.step(dt, leaning(40.0), 0.0)) }
+        c.endMount()
+        repeat(180) { w.step(dt, c.step(dt, leaning(40.0), 0.0)) }
+        assertTrue("new mount fits", c.watch.offAngle < 1 && !c.watch.holding)
+        val rest = c.step(dt, leaning(40.0), 0.0)
+        assertTrue("reads level again", abs(rest.ax) + abs(rest.ay) + abs(rest.az) < 0.01)
+        assertEquals(kept, w.fraction(), 1e-6)
+    }
+
+    @Test fun `mount watch - back from the background in another position keeps the water`() {
+        val c = mounted()
+        val w = ShallowWater(seeded(8))
+        c.resumed()
+        var wanted: MountReason? = null
+        var t = 0.0
+        while (t < 4 && wanted == null) { w.step(dt, c.step(dt, leaning(50.0), null)); wanted = c.watch.wants; t += dt }
+        assertEquals(MountReason.RESUME, wanted)
+        assertTrue("water stayed in: ${w.fraction()}", w.fraction() > 0.995)
+        val d = mounted()
+        d.resumed()
+        repeat(300) { d.step(dt, leaning(15.0), null) }
+        assertTrue("unmoved phone released", !d.watch.holding && d.watch.wants == null)
+    }
+
+    @Test fun `mount watch - a long corner at speed is not taken for a moved phone`() {
+        for (gps in listOf(20.0, null)) {
+            val c = mounted()
+            val right = c.frame!!.right
+            var last = Forces()
+            for (i in 0 until 1200) {
+                val r = leaning(15.0)
+                last = c.step(dt, Vec3(r.x + 0.3 * G * right.x, r.y + 0.3 * G * right.y, r.z + 0.3 * G * right.z), gps)
+                assertTrue("GPS $gps: no hold at ${i * dt}", !c.watch.holding && c.watch.wants == null)
+            }
+            assertEquals(0.3, last.ax, 0.01)
+        }
+    }
+
+    @Test fun `mount watch - a noisy mount is measured again, or trusted once driving`() {
+        val c = SensorCar()
+        c.beginMount()
+        for (i in 0 until 180) c.step(dt, Vec3(0.4 * G * sin(i / 6.0), G, 0.3 * G * cos(i / 9.0)), null)
+        c.endMount()
+        repeat(300) { c.step(dt, Vec3(0.0, G, 0.0), 0.0) }
+        assertTrue(c.watch.holding)
+        assertEquals(MountReason.NOISY, c.watch.wants)
+        for (i in 0 until 660) c.step(dt, Vec3(0.0, G, 0.05 * G * sin(i / 5.0)), 15.0)
+        assertTrue("trusted after 5 s of driving", !c.watch.holding)
+    }
+
+    @Test fun `drive stats start above 10 kmh, record peaks, end after a minute stopped`() {
+        val d = DriveStats()
+        val zero = Forces()
+        assertEquals(null, d.step(0.1, 2.0, zero, true, false))
+        var ended: com.mizu.nativeapp.sensors.DriveSummary? = null
+        var i = 0
+        while (i < 6000 && ended == null) {
+            val t = i * 0.1
+            val v = if (t < 300) 15.0 else 0.0
+            val f = when {
+                t > 100 && t < 102 -> Forces().set(0.25, 0.0, 0.0)
+                t > 298 && t < 300 -> Forces().set(0.0, -0.42, 0.0)
+                else -> zero
+            }
+            if (t > 200 && t < 202) d.spill(3.0)
+            ended = d.step(0.1, v, f, true, t > 100 && t < 104)
+            i++
+        }
+        val e = ended!!
+        assertEquals(4.5, e.km, 0.01)
+        assertEquals(300.0, e.seconds, 0.2)
+        assertEquals(0.42, e.brake, 1e-9)
+        assertEquals(0.25, e.side, 1e-9)
+        assertEquals(4.0, e.sloshing, 0.2)
+        assertTrue(e.toString(), e.toString().startsWith("4.5 km in 5 min"))
+    }
 }
+
