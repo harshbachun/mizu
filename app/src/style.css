@@ -671,3 +671,254 @@ button.set-row:active { background: rgba(127, 127, 127, 0.18); }
 .set-btn:active { transform: scale(0.97); }
 .set-log { margin: 0; padding: 12px 14px; font: 400 0.62rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow-y: auto; }
 @media (prefers-reduced-motion: reduce) { .settings { animation: none; } }
+
+/* Icons used only by the Android frame's Material look */
+.set-icon, .set-back-arrow, .set-chev-icon, .set-btn-icon { display: none; }
+
+/* ---------- Android frame: Mizu 水 3.0's Material 3 look ----------
+   Matches the Android app: Material 3 Expressive in a scheme from Mizu's
+   water blue (#2F86C8, tonal spot), dark at night and light by day. Only
+   the Android preview changes; the iPhone keeps Liquid Glass. */
+.device[data-device="android"] {
+  --font: "Google Sans Text", "Google Sans", Roboto, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+.device[data-device="android"] .screen {
+  --m-primary: #9ccbfb; --m-on-primary: #003354;
+  --m-secondary: #b9c8da; --m-on-secondary: #243240;
+  --m-secondary-container: #3a4857; --m-on-secondary-container: #d5e4f7;
+  --m-tertiary: #d4bfe6;
+  --m-error: #ffb4ab; --m-error-container: #93000a; --m-on-error-container: #ffdad6;
+  --m-surface: #101418; --m-on-surface: #e0e2e8; --m-on-surface-variant: #c2c7cf;
+  --m-outline: #8c9199; --m-outline-variant: #42474e;
+  --m-container: #1c2024; --m-container-high: #272a2f; --m-bright: #36393e;
+  --m-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+.device[data-device="android"] .screen[data-theme="day"] {
+  --m-primary: #30628c; --m-on-primary: #ffffff;
+  --m-secondary: #52606f; --m-on-secondary: #ffffff;
+  --m-secondary-container: #d5e4f7; --m-on-secondary-container: #3a4857;
+  --m-tertiary: #68577a;
+  --m-error: #ba1a1a; --m-error-container: #ffdad6; --m-on-error-container: #93000a;
+  --m-surface: #f7f9ff; --m-on-surface: #181c20; --m-on-surface-variant: #42474e;
+  --m-outline: #72777f; --m-outline-variant: #c2c7cf;
+  --m-container: #eceef4; --m-container-high: #e6e8ee; --m-bright: #f7f9ff;
+  --m-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+
+/* Material surfaces are opaque: no glass blur or lit rim */
+.device[data-device="android"] .glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--m-shadow);
+}
+.device[data-device="android"] .glass::before { display: none; }
+
+/* Title: a tonal button, "Mizu 水" and a chevron */
+.device[data-device="android"] .title-pill {
+  height: 44px;
+  gap: 4px;
+  padding: 0 12px 0 18px;
+  background: var(--m-secondary-container);
+  color: var(--m-on-secondary-container);
+  box-shadow: none;
+}
+.device[data-device="android"] .title-pill b,
+.device[data-device="android"] .title-pill span { font: 500 16px/1 var(--font); letter-spacing: 0.01em; opacity: 1; }
+.device[data-device="android"] .title-pill span { margin-left: 2px; }
+.device[data-device="android"] .title-pill svg { width: 20px; height: 20px; margin-left: 2px; stroke-width: 2.4; opacity: 1; }
+.device[data-device="android"] .title-pill:focus-visible { outline-color: var(--m-primary); }
+/* Calibrating: a linear progress indicator along the bottom */
+.device[data-device="android"] .title-pill .bar { left: 18px; right: 18px; bottom: 6px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--m-primary) 25%, transparent); }
+.device[data-device="android"] .title-pill .bar b { background: var(--m-primary); border-radius: 2px; }
+.device[data-device="android"] .title-pill.calibrating .bar { animation: none; }
+
+/* Water and see-through: tonal icon buttons; selected, they fill and square up */
+.device[data-device="android"] .view-toggle {
+  top: calc(var(--safe-top) + 12px);
+  width: 40px;
+  height: 40px;
+  background: var(--m-secondary-container);
+  color: var(--m-on-secondary-container);
+  box-shadow: none;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 0.25s ease, background 0.2s ease, color 0.2s ease;
+}
+.device[data-device="android"] .fill-toggle { right: 72px; }
+.device[data-device="android"] .view-toggle svg { width: 22px; height: 22px; stroke-width: 1.9; }
+.device[data-device="android"] .view-toggle svg .fill { opacity: 0.35; }
+.device[data-device="android"] .view-toggle[aria-pressed="true"],
+.device[data-device="android"] .fill-toggle[aria-expanded="true"] {
+  border-radius: 12px;
+  background: var(--m-secondary);
+  color: var(--m-on-secondary);
+}
+.device[data-device="android"] .view-toggle[aria-pressed="true"] svg .fill,
+.device[data-device="android"] .fill-toggle[aria-expanded="true"] svg .fill { opacity: 1; fill: currentColor; }
+.device[data-device="android"] .view-toggle:focus-visible { outline-color: var(--m-primary); }
+
+/* Speed gauge: a round surface, the arc in the primary colour; error colours from 110 km/h */
+.device[data-device="android"] .speedo { background: var(--m-container-high); color: var(--m-on-surface); }
+.device[data-device="android"] .speedo .track { stroke: var(--m-outline-variant); stroke-opacity: 1; }
+.device[data-device="android"] .speedo .ticks { stroke: var(--m-on-surface-variant); stroke-opacity: 0.6; }
+.device[data-device="android"] .speedo .fill { stroke: var(--m-primary); }
+.device[data-device="android"] .speedo small { color: var(--m-on-surface-variant); opacity: 1; font-weight: 500; }
+.device[data-device="android"] .speedo.fast {
+  background: var(--m-error-container);
+  color: var(--m-on-error-container);
+  box-shadow: var(--m-shadow);
+}
+.device[data-device="android"] .speedo.fast .fill { stroke: var(--m-error); filter: none; }
+.device[data-device="android"] .speedo.fast b { color: inherit; text-shadow: none; }
+.device[data-device="android"] .speedo.fast small { color: inherit; opacity: 0.8; }
+
+/* Bottom card: g-meter and water left, on a surface */
+.device[data-device="android"] .card {
+  background: var(--m-container-high);
+  color: var(--m-on-surface);
+  --meter-line: var(--m-outline-variant);
+  --meter-dot: var(--m-primary);
+  --meter-light: var(--m-tertiary);
+  --meter-fg2: var(--m-on-surface-variant);
+  --meter-fg: var(--m-on-surface);
+  --meter-font: "Google Sans Text", Roboto, "Segoe UI", system-ui, sans-serif;
+}
+.device[data-device="android"] .readout .label { font: 500 11px/1 var(--font); letter-spacing: 0.06em; color: var(--m-on-surface-variant); }
+.device[data-device="android"] .readout .value { font: 600 32px/1 var(--font); }
+.device[data-device="android"] .readout small { font-size: 17px; color: var(--m-on-surface-variant); }
+/* Refill: a filled icon button */
+.device[data-device="android"] .refill { width: 40px; height: 40px; background: var(--m-primary); color: var(--m-on-primary); box-shadow: none; }
+
+/* Water panel: an elevated card with a Material slider */
+.device[data-device="android"] .fill-panel {
+  width: 272px;
+  padding: 16px 20px;
+  border-radius: 28px;
+  background: var(--m-container-high);
+  color: var(--m-on-surface);
+  transform-origin: calc(100% - 128px) 0;
+}
+.device[data-device="android"] .fill-head { align-items: center; margin-bottom: 8px; }
+.device[data-device="android"] .fill-head span { font: 500 16px/1.4 var(--font); letter-spacing: 0.01em; }
+.device[data-device="android"] .fill-head b { font: 500 16px/1.4 var(--font); color: var(--m-primary); font-variant-numeric: tabular-nums; }
+.device[data-device="android"] #fillRange { height: 44px; }
+/* Active track, a gap round the handle, inactive track with a stop dot at the end */
+.device[data-device="android"] #fillRange::-webkit-slider-runnable-track {
+  height: 16px;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at calc(100% - 8px) 50%, var(--m-primary) 2px, transparent 2.5px),
+    linear-gradient(90deg, var(--m-primary) calc(var(--p) - 6px), transparent calc(var(--p) - 6px), transparent calc(var(--p) + 6px), var(--m-secondary-container) calc(var(--p) + 6px));
+}
+.device[data-device="android"] #fillRange::-webkit-slider-thumb { width: 4px; height: 44px; margin-top: -14px; border-radius: 2px; background: var(--m-primary); box-shadow: none; }
+.device[data-device="android"] #fillRange::-moz-range-track { height: 16px; border-radius: 8px; background: var(--m-secondary-container); }
+.device[data-device="android"] #fillRange::-moz-range-progress { height: 16px; border-radius: 8px; background: var(--m-primary); }
+.device[data-device="android"] #fillRange::-moz-range-thumb { width: 4px; height: 44px; border-radius: 2px; background: var(--m-primary); box-shadow: none; }
+.device[data-device="android"] #fillRange:focus-visible { outline-color: var(--m-primary); }
+/* Scale: just the ends, "50 ml" and "310 ml" */
+.device[data-device="android"] .fill-scale { height: 16px; margin: 0; font: 500 11px/16px var(--font); color: var(--m-on-surface-variant); }
+.device[data-device="android"] .fill-scale span { padding-top: 0; opacity: 1; transform: none; }
+.device[data-device="android"] .fill-scale span::before { display: none; }
+.device[data-device="android"] .fill-scale span::after { content: " ml"; }
+.device[data-device="android"] .fill-scale [data-ml="150"],
+.device[data-device="android"] .fill-scale [data-ml="250"] { display: none; }
+.device[data-device="android"] .fill-scale [data-ml="50"] { left: 0 !important; }
+.device[data-device="android"] .fill-scale [data-ml="310"] { left: auto !important; right: 0; }
+.device[data-device="android"] .fill-panel p { margin-top: 8px; font: 400 12px/16px var(--font); color: var(--m-on-surface-variant); opacity: 1; }
+
+/* Live log: a card, tonal buttons */
+.device[data-device="android"] .diag { border-radius: 28px; background: var(--m-container-high); color: var(--m-on-surface); }
+.device[data-device="android"] .diag h2 { font: 500 16px/1 var(--font); }
+.device[data-device="android"] .diag header button { background: var(--m-secondary-container); color: var(--m-on-secondary-container); font: 500 12px/1 var(--font); }
+.device[data-device="android"] .diag-stats { background: var(--m-container); border-radius: 16px; }
+
+/* Alert: a Material dialog, text buttons at the end */
+.device[data-device="android"] .alert {
+  width: 312px;
+  padding: 24px 24px 18px;
+  border-radius: 28px;
+  text-align: left;
+  background: var(--m-container-high);
+  color: var(--m-on-surface);
+}
+.device[data-device="android"] .alert h2 { font: 400 24px/32px var(--font); letter-spacing: 0; }
+.device[data-device="android"] .alert p { margin-top: 16px; font: 400 14px/20px var(--font); color: var(--m-on-surface-variant); }
+.device[data-device="android"] .alert-actions { margin-top: 20px; justify-content: flex-end; gap: 4px; }
+.device[data-device="android"] .alert-btn,
+.device[data-device="android"] .alert-btn.default,
+.device[data-device="android"] .alert-btn.cancel {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  background: transparent;
+  color: var(--m-primary);
+  font: 500 14px/1 var(--font);
+  letter-spacing: 0.01em;
+}
+.device[data-device="android"] .alert-btn:active { transform: none; background: color-mix(in srgb, var(--m-primary) 12%, transparent); }
+
+/* Settings and drive pages: a large top app bar over segmented lists */
+.device[data-device="android"] .settings {
+  background: var(--m-surface);
+  color: var(--m-on-surface);
+  --set-card: var(--m-container-high);
+  --set-fg2: var(--m-on-surface-variant);
+  --set-accent: var(--m-primary);
+  animation-duration: 0.3s;
+}
+.device[data-device="android"] .screen[data-theme="day"] .settings { background: var(--m-container); --set-card: var(--m-bright); }
+.device[data-device="android"] .settings-scroll { padding: calc(var(--safe-top) + 2px) 0 32px; }
+.device[data-device="android"] .set-back {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 0 0 6px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--m-on-surface);
+}
+.device[data-device="android"] .set-back:active { background: color-mix(in srgb, var(--m-on-surface) 10%, transparent); }
+.device[data-device="android"] .set-back span { display: none; }
+.device[data-device="android"] .set-back-arrow { display: block; width: 24px; height: 24px; fill: currentColor; }
+.device[data-device="android"] .settings h2 { margin: 34px 16px 14px; font: 400 36px/44px var(--font); letter-spacing: 0; }
+.device[data-device="android"] .settings h3 { margin: 20px 32px 8px; font: 500 14px/20px var(--font); letter-spacing: 0.01em; text-transform: none; color: var(--m-primary); }
+/* Segmented list: each row its own surface, 2 px apart, rounded together */
+.device[data-device="android"] .set-card { display: flex; flex-direction: column; gap: 2px; border-radius: 0; background: none; overflow: visible; }
+.device[data-device="android"] .set-card[style] { margin-top: 8px !important; }
+.device[data-device="android"] .set-card > * { border-radius: 4px; background: var(--set-card); }
+.device[data-device="android"] .set-card > :first-child { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.device[data-device="android"] .set-card > :last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+.device[data-device="android"] .set-row { gap: 0; min-height: 56px; padding: 12px 16px; }
+.device[data-device="android"] .set-row + .set-row::before { display: none; }
+.device[data-device="android"] button.set-row:active { background: color-mix(in srgb, var(--m-on-surface) 10%, var(--set-card)); }
+.device[data-device="android"] .set-icon { display: block; flex: none; width: 24px; height: 24px; margin-right: 16px; fill: var(--m-on-surface-variant); }
+.device[data-device="android"] .set-row.accent .set-icon { fill: var(--m-primary); }
+.device[data-device="android"] .set-texts { gap: 0; }
+.device[data-device="android"] .set-texts b { font: 400 16px/24px var(--font); letter-spacing: 0.01em; }
+.device[data-device="android"] .set-texts small { font: 400 14px/20px var(--font); letter-spacing: 0.01em; }
+.device[data-device="android"] .set-value { margin-left: 12px; font: 400 16px/24px var(--font); }
+.device[data-device="android"] .set-chev { display: none; }
+.device[data-device="android"] .set-chev-icon { display: block; flex: none; width: 24px; height: 24px; margin-left: 8px; fill: var(--m-on-surface-variant); }
+.device[data-device="android"] .set-foot { margin: 8px 32px 0; font: 400 12px/16px var(--font); letter-spacing: 0.02em; }
+/* Drive actions: filled, tonal and an outlined delete icon button */
+.device[data-device="android"] .set-buttons { gap: 12px; margin: 16px 16px 0; }
+.device[data-device="android"] .set-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  font: 500 16px/1 var(--font);
+  letter-spacing: 0.01em;
+  background: var(--m-primary);
+  color: var(--m-on-primary);
+}
+.device[data-device="android"] .set-btn:nth-child(2) { background: var(--m-secondary-container); color: var(--m-on-secondary-container); }
+.device[data-device="android"] .set-btn.danger { flex: none; width: 64px; background: transparent; color: var(--m-error); box-shadow: inset 0 0 0 1px var(--m-error); }
+.device[data-device="android"] .set-btn.danger span { display: none; }
+.device[data-device="android"] .set-btn-icon { display: block; width: 20px; height: 20px; fill: currentColor; }
+.device[data-device="android"] .set-btn.danger .set-btn-icon { width: 24px; height: 24px; }
+.device[data-device="android"] .set-log { max-height: none; overflow: visible; padding: 16px; font: 400 11px/1.6 "Roboto Mono", ui-monospace, Consolas, monospace; }
+/* The status bar sits on the page colour, like the app's top bar; no desktop scrollbar */
+.device[data-device="android"] .settings::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: var(--safe-top); background: inherit; pointer-events: none; }
+.device[data-device="android"] .settings-scroll { scrollbar-width: none; }
+.device[data-device="android"] .settings-scroll::-webkit-scrollbar { display: none; }

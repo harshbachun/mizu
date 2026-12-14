@@ -66,7 +66,7 @@ export class Hud {
   onState: (label: string) => void = () => {}
 
   constructor(private controls: Controls, pad: GamepadInput, private calibration: Calibration) {
-    onTheme((t) => (this.screen.dataset.theme = t.name))
+    onTheme((t) => { this.screen.dataset.theme = t.name; this.restyle() })
     // Commit on release (click); the press state shows instantly via :active.
     // Refill only refills the cup; Space / Reset also resets the car.
     this.refill.addEventListener('click', () => this.onRefill())
@@ -88,6 +88,20 @@ export class Hud {
       li.addEventListener('pointerup', up)
       li.addEventListener('pointercancel', up)
     }
+  }
+
+  /**
+   * The g-meter's colours, from CSS variables on the card so each preview
+   * device can theme it (the Android frame uses Material colours); the
+   * defaults are the iPhone's. Call after the device or theme changes.
+   */
+  private meter = { line: 'rgba(255,255,255,0.16)', dot: '#9dd5f5', light: '#ffffff', fg2: 'rgba(255,255,255,0.6)', fg: 'rgba(255,255,255,0.92)', font: '-apple-system, "Segoe UI", system-ui, sans-serif' }
+  private meterDefaults = { ...this.meter }
+  restyle() {
+    const cs = getComputedStyle(document.querySelector('.card')!)
+    for (const k of Object.keys(this.meter) as (keyof Hud['meter'])[])
+      this.meter[k] = cs.getPropertyValue(`--meter-${k}`).trim() || this.meterDefaults[k]
+    this.meterKey = ''
   }
 
   /** Match the g-meter's backing store to the screen (see screenRatio). */
@@ -211,7 +225,8 @@ export class Hud {
 
     const g = this.g
     g.clearRect(0, 0, 120, 60)
-    g.strokeStyle = 'rgba(255,255,255,0.16)'
+    const pal = this.meter
+    g.strokeStyle = pal.line
     g.lineWidth = 1
     g.beginPath()
     g.arc(cx, cy, R, 0, Math.PI * 2)
@@ -223,29 +238,31 @@ export class Hud {
 
     for (let i = 1; i <= T; i++) {
       const k = (this.trailHead + i) % T
-      g.fillStyle = `rgba(157, 213, 245, ${((i - 1) / T) * 0.35})`
+      g.fillStyle = pal.dot
+      g.globalAlpha = ((i - 1) / T) * 0.35
       g.beginPath()
       g.arc(cx + this.trailX[k], cy + this.trailY[k], 2.5, 0, Math.PI * 2)
       g.fill()
     }
-    g.fillStyle = '#9dd5f5'
+    g.globalAlpha = 1
+    g.fillStyle = pal.dot
     g.beginPath()
     g.arc(cx + px, cy + py, 4, 0, Math.PI * 2)
     g.fill()
 
     // Vertical: effective gravity, 0 g to 2 g
-    g.strokeStyle = 'rgba(255,255,255,0.16)'
+    g.strokeStyle = pal.line
     g.lineCap = 'round'
     g.lineWidth = 4
     g.beginPath(); g.moveTo(bx, top); g.lineTo(bx, bot); g.stroke()
-    g.strokeStyle = light ? '#ffffff' : '#9dd5f5'
+    g.strokeStyle = light ? pal.light : pal.dot
     g.beginPath(); g.moveTo(bx, mid); g.lineTo(bx, y); g.stroke()
-    g.font = '600 10px -apple-system, "Segoe UI", system-ui, sans-serif'
+    g.font = `600 10px ${pal.font}`
     g.textBaseline = 'middle'
-    g.fillStyle = 'rgba(255,255,255,0.6)'
+    g.fillStyle = pal.fg2
     g.fillText('G', 90, top + 6)
-    g.font = '600 13px -apple-system, "Segoe UI", system-ui, sans-serif'
-    g.fillStyle = 'rgba(255,255,255,0.92)'
+    g.font = `600 13px ${pal.font}`
+    g.fillStyle = pal.fg
     g.fillText(gText, 90, mid + 4)
     g.lineCap = 'butt'
   }

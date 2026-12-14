@@ -103,9 +103,39 @@ export interface SettingsHost {
 }
 
 /**
+ * Material icons (24 × 24) for the Android preview's rows and buttons, the
+ * same as the Android app's. The iPhone's look hides them (style.css).
+ */
+const ICONS = {
+  car: 'M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z',
+  location: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z',
+  dim: 'M20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69zM12 18V6c3.31 0 6 2.69 6 6s-2.69 6-6 6z',
+  log: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
+  info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
+  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
+  chevron: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+  copy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
+  download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+  delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+}
+type Icon = keyof typeof ICONS
+
+function icon(name: Icon, cls: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', cls)
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', ICONS[name])
+  svg.append(path)
+  return svg
+}
+
+/**
  * Settings, opened from the title pill: drive history (each drive opens to
  * its summary and log, with Copy and Download), tracking, the live log and
- * the version. An iOS-style grouped list inside the phone screen.
+ * the version. An iOS-style grouped list inside the phone screen; in the
+ * Android frame, the Android app's Material 3 page (style.css).
  */
 export class Settings {
   private sheet = document.getElementById('settings')!
@@ -184,24 +214,24 @@ export class Settings {
     this.shown = this.signature()
     const history = this.section('Drive history')
     const cur = recorder.current
-    this.liveSub = cur ? this.row(history, { title: 'Drive in progress', sub: `Started ${hm(cur.id)} · ${oneLine(cur.s)}`, accent: true, go: () => this.show('current') }) : null
+    this.liveSub = cur ? this.row(history, { title: 'Drive in progress', sub: `Started ${hm(cur.id)} · ${oneLine(cur.s)}`, accent: true, icon: 'car', go: () => this.show('current') }) : null
     for (const d of drives)
-      this.row(history, { title: whenText(d.id) + (d.preview ? ' · preview' : '') + (d.finished ? '' : ' · unfinished'), sub: oneLine(d.s), go: () => this.show(d.id) })
-    if (!drives.length && !cur) this.row(history, { title: 'No drives yet', sub: this.host.sensorMode ? 'Drive with Mizu open and they\'ll show here.' : 'In the preview, drive the keyboard car; brake to a stop for a minute to end a drive.' })
+      this.row(history, { title: whenText(d.id) + (d.preview ? ' · preview' : '') + (d.finished ? '' : ' · unfinished'), sub: oneLine(d.s), icon: 'car', go: () => this.show(d.id) })
+    if (!drives.length && !cur) this.row(history, { title: 'No drives yet', icon: 'car', sub: this.host.sensorMode ? 'Drive with Mizu open and they\'ll show here.' : 'In the preview, drive the keyboard car; brake to a stop for a minute to end a drive.' })
     this.footer('A drive starts above 10 km/h and ends after a minute stopped. Each keeps its own log from a minute before it started: open one to copy or download it.')
 
     const tracking = this.section('Tracking')
-    this.row(tracking, { title: 'Keep tracking in the background', value: 'Android app' })
+    this.row(tracking, { title: 'Keep tracking in the background', value: 'Android app', icon: 'location' })
     this.footer('The Android app, Mizu 水, keeps watching the cup and recording drives with the app closed or the screen off, and shows a notification while it does. A web page can\'t: here, tracking stops when the page is hidden.')
 
     const driving = this.section('While driving')
-    this.row(driving, { title: 'Controls dim above 10 km/h', sub: this.host.sensorMode ? 'The buttons fade and ignore taps until you\'ve stopped for 5 seconds.' : 'On a phone in a car. The keyboard car in the preview leaves the controls on.' })
+    this.row(driving, { title: 'Controls dim above 10 km/h', icon: 'dim', sub: this.host.sensorMode ? 'The buttons fade and ignore taps until you\'ve stopped for 5 seconds.' : 'On a phone in a car. The keyboard car in the preview leaves the controls on.' })
 
     const diag = this.section('Diagnostics')
-    this.row(diag, { title: 'Live log', sub: 'Everything since Mizu started, with sensor readings', go: () => { this.toggle(false); this.host.openLiveLog() } })
+    this.row(diag, { title: 'Live log', sub: 'Everything since Mizu started, with sensor readings', icon: 'log', go: () => { this.toggle(false); this.host.openLiveLog() } })
 
     const about = this.section('About')
-    this.row(about, { title: 'Mizu', value: this.host.version })
+    this.row(about, { title: 'Mizu', value: this.host.version, icon: 'info' })
     this.footer('水 · keep every drop. Drive smoothly: the cup only spills when you don\'t.')
   }
 
@@ -233,11 +263,11 @@ export class Settings {
     const buttons = document.createElement('div')
     buttons.className = 'set-buttons'
     buttons.append(
-      this.button('Copy', async (b) => {
+      this.button('Copy', 'copy', async (b) => {
         try { await navigator.clipboard.writeText(text()); b.textContent = 'Copied' } catch { b.textContent = 'Copy failed' }
         setTimeout(() => (b.textContent = 'Copy'), 1200)
       }),
-      this.button('Download', () => {
+      this.button('Download', 'download', () => {
         const a = document.createElement('a')
         a.href = URL.createObjectURL(new Blob([text()], { type: 'text/plain' }))
         a.download = name
@@ -245,7 +275,7 @@ export class Settings {
         setTimeout(() => URL.revokeObjectURL(a.href), 1000)
       }),
     )
-    if (!inProgress) buttons.append(this.button('Delete', () => {
+    if (!inProgress) buttons.append(this.button('Delete', 'delete', () => {
       if (!confirm('Delete this drive? Its summary and log are removed. This can\'t be undone.')) return
       this.host.recorder.delete(d.id)
       this.host.log(`Deleted the drive of ${whenText(d.id)}`)
@@ -266,7 +296,10 @@ export class Settings {
     const b = document.createElement('button')
     b.type = 'button'
     b.className = 'set-back'
-    b.textContent = `‹ ${back}`
+    b.setAttribute('aria-label', `Back to ${back}`)
+    const text = document.createElement('span')
+    text.textContent = `‹ ${back}`
+    b.append(icon('back', 'set-back-arrow'), text)
     b.addEventListener('click', onBack)
     const h = document.createElement('h2')
     h.textContent = title
@@ -293,13 +326,14 @@ export class Settings {
     this.body.append(p)
   }
 
-  private row(card: HTMLElement, o: { title: string; sub?: string; value?: string; accent?: boolean; go?: () => void }) {
+  private row(card: HTMLElement, o: { title: string; sub?: string; value?: string; accent?: boolean; icon?: Icon; go?: () => void }) {
     const el = document.createElement(o.go ? 'button' : 'div')
     el.className = 'set-row' + (o.accent ? ' accent' : '')
     if (o.go) {
       ;(el as HTMLButtonElement).type = 'button'
       el.addEventListener('click', o.go)
     }
+    if (o.icon) el.append(icon(o.icon, 'set-icon'))
     const texts = document.createElement('span')
     texts.className = 'set-texts'
     const t = document.createElement('b')
@@ -322,18 +356,22 @@ export class Settings {
       const c = document.createElement('i')
       c.className = 'set-chev'
       c.textContent = '›'
-      el.append(c)
+      el.append(c, icon('chevron', 'set-chev-icon'))
     }
     card.append(el)
     return sub
   }
 
-  private button(label: string, onClick: (b: HTMLButtonElement) => void, danger = false) {
+  /** A button; `onClick` gets its label, to show a result such as "Copied". */
+  private button(label: string, ico: Icon, onClick: (label: HTMLElement) => void, danger = false) {
     const b = document.createElement('button')
     b.type = 'button'
     b.className = 'set-btn' + (danger ? ' danger' : '')
-    b.textContent = label
-    b.addEventListener('click', () => onClick(b))
+    if (danger) b.setAttribute('aria-label', label) // icon only in the Android frame
+    const text = document.createElement('span')
+    text.textContent = label
+    b.append(icon(ico, 'set-btn-icon'), text)
+    b.addEventListener('click', () => onClick(text))
     return b
   }
 }

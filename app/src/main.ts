@@ -255,6 +255,7 @@ function setDevice(id: DeviceId, log = true) {
   deviceId = id
   const d = DEVICES[id]
   device.dataset.device = id
+  hud.restyle()
   frameImg.src = d.frame
   for (const b of switchBtns) b.setAttribute('aria-checked', String(b.dataset.device === id))
   localStorage.setItem('mizu.device', id)

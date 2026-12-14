@@ -516,3 +516,15 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
   - web: tsc, 55/55 tests, build; the Settings footer and version checked in a browser.
 - **Not tested yet:** on the A52 (the PC wasn't reachable from the session), real touch and haptics on the slider, dynamic colour on the phone, TalkBack.
 - **Note on installing:** an APK built anywhere but the PC is signed with another debug key and won't install over 2.2.0 without uninstalling it, which deletes the saved drives. Build the release on the PC.
+
+## Web preview: the Android frame in Material 3
+14 Dec. Web only, no version change.
+- **Asked for:** the Android preview updated to the new UI; the iPhone unchanged.
+- **Reference:** 3.0.0 debug build on the emulator: main screen, water panel, Settings and a drive page, dark and light.
+- **Checked in the browser preview:**
+  - Android, dark and light: main screen, water panel, Settings (top and bottom), a drive page, a dialog and the red gauge above 110 km/h all match the app.
+  - Fixed from what it showed: list text scrolled under the status bar (now a solid strip, like the app's top bar), a desktop scrollbar, and the drive log scrolling in its own box.
+  - iPhone: main screen and a drive page look as before; the new icons are hidden there and the back button still reads "‹ Settings".
+  - tsc, 55/55 tests, build.
+- **Not checked:** the Capacitor app (unchanged, so not rebuilt), Firefox's slider (styled, not looked at).
+
