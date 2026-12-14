@@ -2,59 +2,73 @@
 
 **Keep every drop.**
 
-Mizu is a driving-smoothness trainer inspired by the water cup technique from *Initial D*. It turns a simple paper cup of water into a visual measure of how smoothly you drive.
+Mizu is a driving-smoothness trainer inspired by the water-cup technique from *Initial D*.
 
-Accelerate, brake or corner too aggressively, and the water spills. Drive smoothly, and every drop stays inside.
+A paper cup of water sits in your car's cup holder. As the car accelerates, brakes, corners and moves over uneven roads, the water responds to its movement. Drive too aggressively and it spills.
 
-The goal isn't to drive slower. It's to drive better.
+Mizu turns this simple idea into an interactive driving experience, using simulated fluid physics and your phone's sensors to help you understand how smoothly you drive.
 
 <!-- TODO: Add main application screenshot here -->
 <!-- Suggested: Main driving screen showing the animated water cup -->
 
 ## Features
 
-- **Realistic water simulation** — A virtual 265 ml paper cup with dynamic fluid movement, waves and spilling.
-- **Live motion tracking** — Uses your phone's accelerometer to capture vehicle movement.
-- **Speed tracking** — GPS-based speed measurement.
-- **Driving history** — Review journeys, distance, duration, peak G-force and spills.
-- **Detailed drive logs** — Inspect individual sessions and export or share their records.
-- **Background tracking** — Continue recording journeys with the screen off.
-- **Haptic feedback** — Feel important events through your device.
+- **Realistic water simulation** - A shallow-water model simulates 265 ml of water inside a paper cup, including inertia, waves, oscillation and spilling.
+- **Live motion tracking** - Uses your phone's accelerometer to detect vehicle movement.
+- **GPS speed tracking** - Displays your current driving speed.
+- **Driving history** - Records distance, duration, peak G-force and spills.
+- **Drive logs** - Review individual drives, share summaries and export log files.
+- **Background tracking** - Continues monitoring while the app is minimised or the screen is off.
+- **Haptic feedback** - Provides physical feedback during the driving experience.
 
-<!-- TODO: Add screenshots of water simulation, spilling and driving statistics -->
+<!-- TODO: Add feature screenshots here -->
+<!-- Suggested: Water simulation, water spilling, and driving statistics -->
 
 ## Platforms
 
 ### Android
 
-Mizu is available as a native Android application and a Capacitor-based web application.
+Mizu is available as two Android implementations:
 
-The native version includes background tracking, drive history, detailed logs and haptic feedback.
+- **Native Android app** - Mizu 3.0.0, built with Kotlin and Material 3.
+- **Capacitor app** - The web application packaged for Android.
 
-**Requirements:** Android 11 or later and an accelerometer. Location access is required for speed tracking.
+Both can be installed independently.
 
-<!-- TODO: Add Android application screenshots -->
-<!-- Suggested: Main screen, Settings, Drive History and Drive Details -->
+Requirements:
+- Android 11 or later.
+- Device with an accelerometer.
+- Location permission for GPS speed tracking.
+- Notification permission for background tracking notifications.
 
-### Web
+<!-- TODO: Add Android application screenshots here -->
+<!-- Suggested: Main screen, Settings, Drive History, and Drive Details -->
 
-A browser-based version featuring a simulated vehicle, interactive controls and support for Xbox controllers.
+### Web preview
 
-It also provides device-frame previews for iPhone and Android layouts.
+The web application includes a simulated driving environment.
 
-<!-- TODO: Add browser preview screenshot -->
+- Keyboard and Xbox controller support.
+- Simulated vehicle movement.
+- Animated water simulation.
+- iPhone and Android device-frame previews.
+- Full-screen app layout.
 
-### iOS
+Add `?app` to the URL to open the full-screen app layout.
 
-Not available yet. An iOS version is planned, with the existing web application serving as the starting point.
+<!-- TODO: Add web preview screenshot here -->
 
-See [`docs/research/iPhone build.md`](docs/research/iPhone%20build.md) for development considerations.
+### iPhone
 
-## Getting Started
+An iPhone version is not available yet.
 
-### Web Preview
+See [`docs/research/iPhone build.md`](docs/research/iPhone%20build.md) for research into the available options, costs and recommended approach.
 
-Requires Node.js 22 or later.
+## Getting started
+
+### Web application
+
+**Requirements:** Node.js 22 or later.
 
 ```bash
 cd app
@@ -62,53 +76,170 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open the local address:
 
-Add `?app` for the full-screen application layout.
+```text
+http://localhost:5173
+```
 
-### Android
+To open the full-screen app layout:
 
-Download the latest APK from [Releases](../../releases/latest) and install it on your device.
+```text
+http://localhost:5173/?app
+```
 
-Alternatively:
+### Android installation
+
+Download the latest APK from [Releases](../../releases/latest) and install it on your Android device.
+
+Alternatively, install it using ADB:
 
 ```bash
 adb install -r mizu-3.0.0.apk
 ```
 
-For Android development and build instructions, see [`native-android/`](native-android/).
+On your phone, the application is called **Mizu 水**.
 
-## Project Structure
+For the best experience:
+1. Mount your phone securely in portrait orientation, with the screen facing you.
+2. Keep the phone stationary briefly after launching the app.
+3. Allow location and notification permissions when prompted.
+4. Keep the phone mounted while driving.
 
-| Directory | Description |
-|---|---|
-| `app/` | Web application and Capacitor Android version |
-| `native-android/` | Native Android application |
-| `releases/` | Ready-to-install APK releases |
-| `docs/` | Research, design notes and development documentation |
+Mizu measures the phone's resting orientation to establish its reference level. If the phone moves in its mount, it can recalibrate automatically at the next stop. You can also tap the cup to recalibrate manually.
 
-## Testing & Development
+## Using Mizu
 
-**Web application**
+### Driving
+
+A drive starts when your speed exceeds 10 km/h and ends after one minute of being stopped.
+
+During a drive, Mizu monitors vehicle movement and records the session.
+
+The driving interface keeps the cup and speed visible while its controls are dimmed and ignore taps.
+
+### Drive history
+
+Tap **Mizu 水** in the top-left corner to open Settings.
+
+From there, you can access:
+
+- Drive history.
+- Distance and duration.
+- Peak G-force and spill count.
+- Individual drive logs.
+- Share and export options.
+- Background tracking settings.
+- Live tracking log.
+
+Exported files are saved to `Downloads/Mizu`.
+
+### Background tracking
+
+Mizu can continue tracking with the app minimised or the screen turned off.
+
+A persistent notification indicates that tracking is active and provides an option to stop it.
+
+Background tracking stops automatically after 10 minutes of being parked. It can also be disabled in Settings.
+
+## Development
+
+### Web application
+
 ```bash
 cd app
+
+npm install
 npm test
 npm run build
 ```
 
-**Native Android**
+The test suite includes 55 headless tests covering physics, sensors, controller input and UI.
+
+The production build is generated in:
+
+```text
+app/dist
+```
+
+### Native Android application
+
+**Requirements:**
+- JDK 17 or later.
+- Android SDK.
+- Android API 37.
+- `ANDROID_HOME` configured, or `sdk.dir` set in `native-android/local.properties`.
+
+Run the unit tests:
+
 ```bash
 cd native-android
 ./gradlew testDebugUnitTest
+```
+
+Build the release APK:
+
+```bash
 ./gradlew assembleRelease
 ```
 
-## Credits
+The generated APK is located at:
 
-- Water simulation, rendering and application code: Original project development.
-- Phone frames and Xbox button icons: Third-party design assets, retaining their respective licences.
-- Xbox is a trademark of Microsoft.
+```text
+native-android/app/build/outputs/apk/release/app-release.apk
+```
+
+#### Signing
+
+The APK is signed using a development key by default.
+
+Before publishing through an app store, sign the application using your own release key.
+
+Create `native-android/keystore.properties` (this file is gitignored):
+
+```properties
+storeFile=/path/to/your.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+#### Emulator testing
+
+Recent Android emulator images do not allow GPS speed to be simulated directly.
+
+Debug builds support a test broadcast:
+
+```bash
+adb shell am broadcast -a com.mizu.nativeapp.FAKE_SPEED --ef kmh 60
+```
+
+To return to GPS speed:
+
+```bash
+adb shell am broadcast -a com.mizu.nativeapp.FAKE_SPEED --ef kmh -1
+```
+
+This functionality is not included in release builds.
+
+## Project structure
+
+| Directory | Description |
+|---|---|
+| [`app/`](app) | Vite + TypeScript web application using Canvas 2D, with Capacitor Android support. |
+| [`native-android/`](native-android) | Native Kotlin Android application, including drive history and background tracking. |
+| [`releases/`](releases) | Ready-to-install Android APK releases. |
+| [`docs/`](docs) | Design notes, testing logs and research. |
+
+## Licence and acknowledgements
+
+Mizu's original source code is distributed under the **MIT License**.
+
+Third-party assets, libraries and trademarks remain subject to their respective licences and terms.
+
+- [`LICENSE`](LICENSE) — Project licence.
+- [`CREDITS.md`](CREDITS.md) — Third-party acknowledgements and attribution.
 
 ---
 
-*Inspired by the water cup technique from Initial D. Not affiliated with or endorsed by the creators of Initial D.*
+**Mizu 水 - Keep every drop.**
