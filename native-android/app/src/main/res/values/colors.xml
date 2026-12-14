@@ -1,4 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material 3 scheme from the seed #2F86C8 (Mizu water blue), tonal spot. Generated with material-color-utilities. -->
 <resources>
+    <color name="m3_primary">#30628C</color>
+    <color name="m3_onPrimary">#FFFFFF</color>
+    <color name="m3_primaryContainer">#CEE5FF</color>
+    <color name="m3_onPrimaryContainer">#104A73</color>
+    <color name="m3_secondary">#52606F</color>
+    <color name="m3_onSecondary">#FFFFFF</color>
+    <color name="m3_secondaryContainer">#D5E4F7</color>
+    <color name="m3_onSecondaryContainer">#3A4857</color>
+    <color name="m3_tertiary">#68577A</color>
+    <color name="m3_onTertiary">#FFFFFF</color>
+    <color name="m3_tertiaryContainer">#EFDBFF</color>
+    <color name="m3_onTertiaryContainer">#504061</color>
+    <color name="m3_error">#BA1A1A</color>
+    <color name="m3_onError">#FFFFFF</color>
+    <color name="m3_errorContainer">#FFDAD6</color>
+    <color name="m3_onErrorContainer">#93000A</color>
+    <color name="m3_background">#F7F9FF</color>
+    <color name="m3_onBackground">#181C20</color>
+    <color name="m3_surface">#F7F9FF</color>
+    <color name="m3_onSurface">#181C20</color>
+    <color name="m3_surfaceVariant">#DEE3EB</color>
+    <color name="m3_onSurfaceVariant">#42474E</color>
+    <color name="m3_outline">#72777F</color>
+    <color name="m3_outlineVariant">#C2C7CF</color>
+    <color name="m3_inverseSurface">#2D3135</color>
+    <color name="m3_inverseOnSurface">#EFF1F6</color>
+    <color name="m3_inversePrimary">#9CCBFB</color>
+    <color name="m3_surfaceDim">#D8DAE0</color>
+    <color name="m3_surfaceBright">#F7F9FF</color>
+    <color name="m3_surfaceContainerLowest">#FFFFFF</color>
+    <color name="m3_surfaceContainerLow">#F1F3F9</color>
+    <color name="m3_surfaceContainer">#ECEEF4</color>
+    <color name="m3_surfaceContainerHigh">#E6E8EE</color>
+    <color name="m3_surfaceContainerHighest">#E0E2E8</color>
     <color name="mizu_night">#0D111B</color>
     <color name="mizu_icon_bg">#141B2C</color>
 </resources>

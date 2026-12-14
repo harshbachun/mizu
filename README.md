@@ -7,17 +7,19 @@ Mizu is a driving-smoothness trainer based on the old street-racing trick of dri
 | Folder | What it is |
 |---|---|
 | [`app/`](app) | The web app (Vite + TypeScript, Canvas 2D). Runs in a browser with a demo car, and on Android through Capacitor (`app/android`, package `com.mizu.watercup`). |
-| [`native-android/`](native-android) | **Mizu Native 2.2.0**: the same app rewritten natively in Kotlin, with drive history and background tracking (package `com.mizu.nativeapp`). It installs alongside the Capacitor app. |
-| [`releases/`](releases) | Ready-to-install APK of Mizu Native. |
+| [`native-android/`](native-android) | **Mizu 水 3.0.0**, the Android app: the same app rewritten natively in Kotlin, with drive history and background tracking, in Material 3 (package `com.mizu.nativeapp`). It installs alongside the Capacitor app. |
+| [`releases/`](releases) | Ready-to-install APK of the Android app. |
 | [`docs/`](docs) | Design notes, the test log, and research (water engines, the water-cup technique, building for iPhone). |
 
 ## Install on Android
 
-Download [`releases/mizu-native-2.2.0.apk`](releases/mizu-native-2.2.0.apk) to the phone and open it. You'll need to allow installing apps from that source. Or install it from a computer:
+Download the APK from the [latest release](../../releases/latest) to the phone and open it. You'll need to allow installing apps from that source. Or install it from a computer:
 
 ```
-adb install -r releases/mizu-native-2.2.0.apk
+adb install -r mizu-3.0.0.apk
 ```
+
+On the phone the app is called **Mizu 水**.
 
 Android 11 or later, with an accelerometer. Allow location (for speed) and notifications (for the tracking notice). Put the phone in a mount, portrait, screen towards you, and keep it still for a moment at launch. Mizu measures how the phone sits and treats that as level. Mizu measures it again by itself if the phone moves in the mount, at the next stop. Tap the cup to measure again by hand.
 
@@ -73,7 +75,8 @@ Without it, release builds are signed with the machine's debug key.
 - haptics use Android's own slider and threshold effects;
 - the controller rumbles on a spill;
 - the simulation runs on its own thread at a fixed 120 Hz; the screen is one hardware-accelerated view that draws it;
-- the APK is about 160 KB.
+- the interface is Material 3 (Material Components for Android 1.14, the Expressive theme): Settings and drive pages follow the wallpaper's colours on Android 12 and later, and the main screen keeps Mizu's water blue;
+- the APK is about 1.8 MB (Material brings AppCompat; it was 160 KB with plain views).
 
 Testing on the emulator: its GPS can't be driven on recent images, so debug builds accept a fake speed: `adb shell am broadcast -a com.mizu.nativeapp.FAKE_SPEED --ef kmh 60` (−1 returns to GPS). Release builds don't have this.
 

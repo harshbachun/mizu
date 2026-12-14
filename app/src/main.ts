@@ -19,8 +19,8 @@ import { Diag } from './ui/diag'
 import { DriveStats, driveText } from './vehicle/driveStats'
 import { DriveRecorder, Settings } from './ui/settings'
 
-/** Same version as Mizu Native: the two apps change together. */
-const VERSION = '2.2.0'
+/** Same version as the Android app, Mizu 水: the two apps change together. */
+const VERSION = '3.0.0'
 
 const STEP = 1 / 120
 const diag = new Diag()

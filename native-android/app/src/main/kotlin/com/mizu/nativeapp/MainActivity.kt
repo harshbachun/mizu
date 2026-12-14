@@ -1,36 +1,45 @@
 package com.mizu.nativeapp
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import com.mizu.nativeapp.engine.Engine
 
 /**
- * Mizu Native: full screen, portrait only (phone mounts are portrait), screen
+ * Mizu: full screen, portrait only (phone mounts are portrait), screen
  * kept on. Asks once for location (GPS speed) and notifications (the
  * background tracking notice); the accelerometer needs no permission. The
  * simulation lives in [Engine]; with background tracking on, [DriveService]
  * keeps it going when this screen closes. A game controller's Y or Menu
  * button refills the cup and X asks to calibrate.
  */
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
     private lateinit var view: MizuView
+    private lateinit var root: FrameLayout
+    private var night = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Engine.init(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.setDecorFitsSystemWindows(false)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         view = MizuView(this)
-        setContentView(view)
+        root = FrameLayout(this)
+        root.addView(view)
+        setContentView(root)
+        night = isNight(resources.configuration)
+        view.buildControls(root, themed(resources.configuration))
         hideSystemBars()
         view.logScreen()
         val want = buildList {
@@ -91,6 +100,19 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         view.applyTheme(newConfig)
+        // Light ↔ dark: the Material controls are rebuilt in the new colours (this screen isn't recreated)
+        val n = isNight(newConfig)
+        if (n != night) {
+            night = n
+            view.buildControls(root, themed(newConfig))
+        }
+    }
+
+    private fun isNight(c: Configuration) = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** The main theme for this configuration, so day or night colours come from the right resources. */
+    private fun themed(c: Configuration) = ContextThemeWrapper(this, R.style.Theme_Mizu_Main).apply {
+        applyOverrideConfiguration(Configuration(c))
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

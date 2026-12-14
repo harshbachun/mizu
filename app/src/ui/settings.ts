@@ -192,7 +192,7 @@ export class Settings {
 
     const tracking = this.section('Tracking')
     this.row(tracking, { title: 'Keep tracking in the background', value: 'Android app' })
-    this.footer('Mizu Native keeps watching the cup and recording drives with the app closed or the screen off, and shows a notification while it does. A web page can\'t: here, tracking stops when the page is hidden.')
+    this.footer('The Android app, Mizu 水, keeps watching the cup and recording drives with the app closed or the screen off, and shows a notification while it does. A web page can\'t: here, tracking stops when the page is hidden.')
 
     const driving = this.section('While driving')
     this.row(driving, { title: 'Controls dim above 10 km/h', sub: this.host.sensorMode ? 'The buttons fade and ignore taps until you\'ve stopped for 5 seconds.' : 'On a phone in a car. The keyboard car in the preview leaves the controls on.' })

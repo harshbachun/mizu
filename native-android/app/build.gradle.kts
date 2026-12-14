@@ -22,9 +22,12 @@ android {
         // Android 11+: the full-screen and inset APIs the app uses arrived in 11 (on 10 it crashed at launch)
         minSdk = 30
         targetSdk = 37
-        versionCode = 4
-        versionName = "2.2.0"
+        versionCode = 5
+        versionName = "3.0.0"
     }
+
+    // Mizu is in English only: leave out the other languages AppCompat and Material bring
+    androidResources { localeFilters += listOf("en") }
 
     signingConfigs {
         if (keystoreProps.isNotEmpty()) {
@@ -53,5 +56,7 @@ android {
 }
 
 dependencies {
+    // Material 3 (Material Components for Android): brings AppCompat, Activity and the rest of AndroidX it needs
+    implementation("com.google.android.material:material:1.14.0")
     testImplementation("junit:junit:4.13.2")
 }

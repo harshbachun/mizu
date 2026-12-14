@@ -1,7 +1,7 @@
 package com.mizu.nativeapp
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.os.Build
@@ -11,14 +11,17 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.widget.FrameLayout
+import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.mizu.nativeapp.engine.Engine
 import com.mizu.nativeapp.engine.FILL_DEFAULT
 import com.mizu.nativeapp.engine.FILL_MAX
 import com.mizu.nativeapp.engine.FILL_MIN
-import com.mizu.nativeapp.engine.FILL_STEP
 import com.mizu.nativeapp.render.CupRenderer
 import com.mizu.nativeapp.render.SCENE_W
 import com.mizu.nativeapp.render.Theme
+import com.mizu.nativeapp.ui.Controls
 import com.mizu.nativeapp.sim.Calibration
 import com.mizu.nativeapp.ui.Diag
 import com.mizu.nativeapp.ui.Hud
@@ -29,17 +32,19 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The screen: the scene and the cup (CupRenderer) in scene points, the
- * interface (Hud) in dp, on one hardware-accelerated canvas. The simulation
- * itself runs in [Engine] on its own thread; this view only draws it once per
- * display frame and turns taps into actions.
+ * The screen: the scene and the cup (CupRenderer) in scene points, and the
+ * gauge and bottom card (Hud) in dp, on one hardware-accelerated canvas, with
+ * the Material controls ([Controls]) on top. The simulation itself runs in
+ * [Engine] on its own thread; this view only draws it once per display frame,
+ * keeps the controls in step, and turns taps on the cup into calibration.
  */
 @SuppressLint("ViewConstructor")
-class MizuView(private val activity: MainActivity) : View(activity), Choreographer.FrameCallback {
+class MizuView(private val activity: MainActivity) : View(activity), Choreographer.FrameCallback, Controls.Host {
     private val e = Engine
     private val density = resources.displayMetrics.density
     private val hud = Hud(density)
     private val renderer = CupRenderer()
+    private var theme = Theme.NIGHT
 
     private var lastFrameNs = 0L
     private var running = false
@@ -49,23 +54,41 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private var topInsetDp = 0f
     private var bottomInsetDp = 0f
     private var wasDriving = false
+    private var controls: Controls? = null
+    private var fillOpen = false
 
-    // Touch
-    private var downTarget: Hud.Target? = null
+    // Touch: a tap on the cup asks to calibrate
     private var cupDown: Triple<Float, Float, Long>? = null
 
     init {
         isHapticFeedbackEnabled = true
         renderer.clear = e.prefs.getBoolean("clear", false)
-        hud.clearOn = renderer.clear
         applyTheme(resources.configuration)
     }
 
     fun applyTheme(cfg: Configuration) {
         val night = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_NO
-        hud.theme = if (night) Theme.NIGHT else Theme.DAY
+        theme = if (night) Theme.NIGHT else Theme.DAY
         reduceMotion = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         renderer.motion = if (reduceMotion) 0f else 1f
+    }
+
+    /**
+     * (Re)build the Material controls from `themed` (the main theme, day or
+     * night) into `parent`, over this view. Called at start and when the
+     * system switches between light and dark.
+     */
+    fun buildControls(parent: FrameLayout, themed: Context) {
+        val open = fillOpen
+        if (open) toggleFill(false)
+        controls?.detach()
+        val c = Controls(themed, this)
+        controls = c
+        parent.addView(c.root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        hud.colors = c.colors
+        c.setClear(renderer.clear)
+        if (width > 0) c.place(hud)
+        invalidate()
     }
 
     fun logScreen() {
@@ -85,7 +108,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     fun pause() {
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
-        if (hud.fillOpen) toggleFill(false)
+        if (fillOpen) toggleFill(false)
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -104,6 +127,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private fun layoutHud() {
         if (width == 0) return
         hud.layout(width / density, height / density, topInsetDp, bottomInsetDp)
+        controls?.place(hud)
     }
 
     // ------------------------------------------------------------------ frame loop
@@ -113,17 +137,22 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         Choreographer.getInstance().postFrameCallback(this)
         val dtMs = if (lastFrameNs == 0L) 0.0 else (frameTimeNanos - lastFrameNs) / 1e6
         lastFrameNs = frameTimeNanos
+        val driving: Boolean
         synchronized(e.lock) {
             val cal = if (e.calibration.phase == Calibration.Phase.SAMPLING) e.calibration.progress.toFloat() else -1f
-            hud.driving = e.driving
+            driving = e.driving
+            hud.driving = driving
             hud.update(min(0.1, dtMs / 1000), e.felt, e.water, e.particles, cal, e.car.speed, reduceMotion)
         }
-        // Driving: drop whatever the finger was doing and close the calibrate question
-        if (e.driving && !wasDriving) {
-            downTarget = null; hud.pressed = null; cupDown = null
+        // Views change outside the lock: the physics thread never waits on them
+        controls?.frame(hud.dim, driving, hud.refillShown, hud.calProgress)
+        // Driving: drop whatever the finger was doing, close the water panel and the calibrate question
+        if (driving && !wasDriving) {
+            cupDown = null
+            if (fillOpen) toggleFill(false)
             dialog?.dismiss()
         }
-        wasDriving = e.driving
+        wasDriving = driving
         if (dtMs > 0) e.diag.frame(dtMs, e.physMs)
         invalidate()
     }
@@ -133,12 +162,14 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         synchronized(e.lock) {
             c.save()
             c.scale(zoom, zoom)
-            renderer.draw(c, e.car, e.water, e.particles, hud.theme)
+            renderer.draw(c, e.car, e.water, e.particles, theme)
             c.restore()
-            c.save()
-            c.scale(density, density)
-            hud.draw(c, e.felt, e.water, e.fillMl, fillCaption(), ::fillPos)
-            c.restore()
+            if (controls != null) {
+                c.save()
+                c.scale(density, density)
+                hud.draw(c, e.felt)
+                c.restore()
+            }
         }
     }
 
@@ -146,75 +177,60 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        val x = ev.x / density
-        val y = ev.y / density
+        // Touches on the controls never reach here: this is the scene around them
+        val zoom = width / SCENE_W
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val t = hud.hit(x, y)
-                downTarget = t
-                hud.pressed = t
+                cupDown = null
                 when {
-                    t == Hud.Target.SLIDER -> setFillFrom(x)
-                    t != null -> {}
-                    hud.fillOpen -> toggleFill(false) // tap outside closes the panel
+                    fillOpen -> toggleFill(false) // a tap outside closes the panel, and does nothing else
                     e.driving -> {}
-                    else -> {
-                        val zoom = width / SCENE_W
-                        if (dialog == null && renderer.hitCup(ev.x / zoom, ev.y / zoom)) cupDown = Triple(ev.x / zoom, ev.y / zoom, ev.eventTime)
-                    }
+                    dialog == null && renderer.hitCup(ev.x / zoom, ev.y / zoom) -> cupDown = Triple(ev.x / zoom, ev.y / zoom, ev.eventTime)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (downTarget == Hud.Target.SLIDER) setFillFrom(x)
                 val cd = cupDown
-                if (cd != null) {
-                    val zoom = width / SCENE_W
-                    if (hypot(ev.x / zoom - cd.first, ev.y / zoom - cd.second) >= 10) cupDown = null
-                }
+                if (cd != null && hypot(ev.x / zoom - cd.first, ev.y / zoom - cd.second) >= 10) cupDown = null
             }
             MotionEvent.ACTION_UP -> {
-                val t = downTarget
-                if (t != null && t != Hud.Target.SLIDER && hud.hit(x, y) == t) {
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    act(t)
-                }
-                if (t == Hud.Target.SLIDER) logFill()
                 // A deliberate tap on the cup: starts and ends on it, under 10 pt and 600 ms
                 val cd = cupDown
-                if (cd != null && ev.eventTime - cd.third < 600) {
-                    val zoom = width / SCENE_W
-                    if (renderer.hitCup(ev.x / zoom, ev.y / zoom)) askToCalibrate()
-                }
+                if (cd != null && ev.eventTime - cd.third < 600 && renderer.hitCup(ev.x / zoom, ev.y / zoom)) askToCalibrate()
                 cupDown = null
-                downTarget = null
-                hud.pressed = null
             }
-            MotionEvent.ACTION_CANCEL -> {
-                cupDown = null; downTarget = null; hud.pressed = null
-            }
+            MotionEvent.ACTION_CANCEL -> cupDown = null
         }
         return true
     }
 
-    private fun act(t: Hud.Target) {
-        when (t) {
-            Hud.Target.TITLE -> activity.openSettings()
-            Hud.Target.FILL_BTN -> toggleFill(!hud.fillOpen)
-            Hud.Target.CLEAR_BTN -> setClear(!renderer.clear)
-            Hud.Target.REFILL -> refill()
-            else -> {}
-        }
+    // ------------------------------------------------------------------ controls
+
+    // While driving the controls ignore touches (Controls); these also cover clicks from TalkBack or a keyboard
+    override fun openSettings() { if (!e.driving) activity.openSettings() }
+    override fun fillButton() { if (!e.driving) toggleFill(!fillOpen) }
+    override fun clearButton() { if (!e.driving) setClear(!renderer.clear) }
+    override fun refillButton() = refill()
+
+    override fun slide(ml: Int) {
+        val next = ml.coerceIn(FILL_MIN, FILL_MAX)
+        if (next == e.fillMl) return
+        fillHaptic(e.fillMl, next)
+        e.setFill(next)
+        controls?.setFill(next, fillCaption())
     }
+
+    override fun slideEnded() = logFill()
 
     private fun setClear(on: Boolean) {
         renderer.clear = on
-        hud.clearOn = on
+        controls?.setClear(on)
         e.prefs.edit().putBoolean("clear", on).apply()
         e.diag.log("See-through ${if (on) "on" else "off"}")
     }
 
     private fun toggleFill(open: Boolean) {
-        hud.fillOpen = open
+        fillOpen = open
+        controls?.setFillOpen(open, e.fillMl, fillCaption())
         if (!open) logFill()
     }
 
@@ -225,25 +241,17 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
 
     // ------------------------------------------------------------------ water volume
 
-    private fun fillPos(ml: Int) = (ml - FILL_MIN).toFloat() / (FILL_MAX - FILL_MIN)
-
-    private fun fillCaption(): String {
+    /** "81% of the brim · 1.9 cm to the rim" */
+    private fun fillCaption(): String = synchronized(e.lock) {
         val g = e.water.geometry
         val z = g.levelFor(e.fillMl.toDouble())
-        return "${(e.fillMl / g.mlAt(g.height) * 100).roundToInt()}% of the brim · ${"%.1f".format(g.height - z)} cm to the rim"
-    }
-
-    private fun setFillFrom(x: Float) {
-        val raw = FILL_MIN + hud.sliderAt(x) * (FILL_MAX - FILL_MIN)
-        val next = ((raw / FILL_STEP).roundToInt() * FILL_STEP).coerceIn(FILL_MIN, FILL_MAX)
-        if (next == e.fillMl) return
-        fillHaptic(e.fillMl, next)
-        e.setFill(next)
+        "${(e.fillMl / g.mlAt(g.height) * 100).roundToInt()}% of the brim · ${"%.1f".format(g.height - z)} cm to the rim"
     }
 
     private fun logFill() {
         if (e.fillMl == fillLogged) return
-        e.diag.log("Water set to ${e.fillMl} ml (%.2f cm deep)".format(e.water.geometry.levelFor(e.fillMl.toDouble())))
+        val depth = synchronized(e.lock) { e.water.geometry.levelFor(e.fillMl.toDouble()) }
+        e.diag.log("Water set to ${e.fillMl} ml (%.2f cm deep)".format(depth))
         fillLogged = e.fillMl
     }
 
@@ -268,7 +276,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
 
     fun askToCalibrate() {
         if (dialog != null || e.driving || e.calibration.phase == Calibration.Phase.SAMPLING) return
-        dialog = AlertDialog.Builder(context)
+        dialog = MaterialAlertDialogBuilder(controls?.context ?: context)
             .setTitle("Calibrate Mizu?")
             .setMessage("Stop the car and keep the phone still in its mount for a moment. Mizu will measure how the phone sits and treat that as level.")
             .setNegativeButton("Cancel", null)

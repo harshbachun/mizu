@@ -66,7 +66,7 @@ class Diag {
     }
 
     @Synchronized fun text(stats: List<Pair<String, String>>): String = buildString {
-        append("Mizu Native diagnostics\n")
+        append("Mizu diagnostics\n")
         for ((k, v) in stats) append("$k: $v\n")
         append('\n')
         for (e in entries) append(String.format(Locale.US, "%8.2f  %-5s %s\n", e.t, e.kind.name.lowercase(), e.msg))

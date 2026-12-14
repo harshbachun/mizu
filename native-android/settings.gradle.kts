@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MizuNative"
+rootProject.name = "Mizu"
 include(":app")

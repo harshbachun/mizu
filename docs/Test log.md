@@ -506,3 +506,13 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
 - **Web:** same title pill and Settings sheet. Drives are kept in localStorage (20, 1500 lines each), and preview drives with the keyboard car are recorded too, marked "preview". Dimming only applies with real sensors (`?sensors` or the Capacitor app), since the keyboard car cruises at 61 km/h. Checked in the preview with GPS faked from the console: dimmed at 60 km/h, back 5 s after stopping. 55 tests pass.
 - **Not tested yet:** a real drive with the screen off, the 10-minute parked auto-stop, and battery use over a long drive.
 
+## Material 3 redesign, "Mizu 水" (native 3.0.0)
+14 Dec. Native 3.0.0 (versionCode 5); web to 3.0.0 for the version only.
+- **Asked for:** the Android app redesigned in Material Design 3 with the latest Material Components for Android, and the app's official name "Mizu 水" (home screen and releases), not "Mizu Native".
+- **How:** a read-only survey of the UI code first, then the rewrite. Material Components 1.14.0 (newest stable), Expressive theme, a scheme generated from #2F86C8 with material-color-utilities. Activities are now AppCompat. Settings and drive pages use the new segmented list items (`ListItemLayout` / `ListItemCardView`); the main screen's buttons and water panel are Material views over the canvas.
+- **Checked (in a cloud container, no phone or emulator):**
+  - native: `testDebugUnitTest` 19/19, `assembleRelease`, `lintRelease` (37 warnings, no errors: hard-coded English strings, locked orientation, KTX hints). The APK's label reads "Mizu 水".
+  - screens rendered with Robolectric (native graphics) at 393×852 dp, day and night: main screen, the water panel open, driving at 118 km/h (controls at 35%, red gauge), a light→dark switch (controls rebuilt in night colours, old ones gone), Settings, a drive's page, the live log. Fixed from what they showed: a tick dot at every 5 ml on the slider, dark rows darker than the page, and a too-wide Delete button.
+  - web: tsc, 55/55 tests, build; the Settings footer and version checked in a browser.
+- **Not tested yet:** on the A52 (the PC wasn't reachable from the session), real touch and haptics on the slider, dynamic colour on the phone, TalkBack.
+- **Note on installing:** an APK built anywhere but the PC is signed with another debug key and won't install over 2.2.0 without uninstalling it, which deletes the saved drives. Build the release on the PC.

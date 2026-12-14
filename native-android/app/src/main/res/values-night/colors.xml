@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material 3 scheme from the seed #2F86C8 (Mizu water blue), tonal spot. Generated with material-color-utilities. -->
+<resources>
+    <color name="m3_primary">#9CCBFB</color>
+    <color name="m3_onPrimary">#003354</color>
+    <color name="m3_primaryContainer">#104A73</color>
+    <color name="m3_onPrimaryContainer">#CEE5FF</color>
+    <color name="m3_secondary">#B9C8DA</color>
+    <color name="m3_onSecondary">#243240</color>
+    <color name="m3_secondaryContainer">#3A4857</color>
+    <color name="m3_onSecondaryContainer">#D5E4F7</color>
+    <color name="m3_tertiary">#D4BFE6</color>
+    <color name="m3_onTertiary">#392A49</color>
+    <color name="m3_tertiaryContainer">#504061</color>
+    <color name="m3_onTertiaryContainer">#EFDBFF</color>
+    <color name="m3_error">#FFB4AB</color>
+    <color name="m3_onError">#690005</color>
+    <color name="m3_errorContainer">#93000A</color>
+    <color name="m3_onErrorContainer">#FFDAD6</color>
+    <color name="m3_background">#101418</color>
+    <color name="m3_onBackground">#E0E2E8</color>
+    <color name="m3_surface">#101418</color>
+    <color name="m3_onSurface">#E0E2E8</color>
+    <color name="m3_surfaceVariant">#42474E</color>
+    <color name="m3_onSurfaceVariant">#C2C7CF</color>
+    <color name="m3_outline">#8C9199</color>
+    <color name="m3_outlineVariant">#42474E</color>
+    <color name="m3_inverseSurface">#E0E2E8</color>
+    <color name="m3_inverseOnSurface">#2D3135</color>
+    <color name="m3_inversePrimary">#30628C</color>
+    <color name="m3_surfaceDim">#101418</color>
+    <color name="m3_surfaceBright">#36393E</color>
+    <color name="m3_surfaceContainerLowest">#0B0E12</color>
+    <color name="m3_surfaceContainerLow">#181C20</color>
+    <color name="m3_surfaceContainer">#1C2024</color>
+    <color name="m3_surfaceContainerHigh">#272A2F</color>
+    <color name="m3_surfaceContainerHighest">#323539</color>
+</resources>

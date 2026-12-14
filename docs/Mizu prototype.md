@@ -55,37 +55,41 @@ The APK lands in `app/android/app/build/outputs/apk/debug/app-debug.apk`. To ins
 - **Capacitor config (`app/capacitor.config.json`):** `SystemBars.hidden` is on. Without it, Capacitor's own SystemBars plugin shows the bars again as the app starts.
 - **Still the Capacitor defaults:** the app icon and the name "Mizu".
 
-## Native Android app (v2.2.0)
-A second Android app, written natively in Kotlin, separate from the Capacitor one. The project is in `native-android/`; the package is `com.mizu.nativeapp` and the home-screen name is "Mizu Native". It installs next to the Capacitor app (`com.mizu.watercup`), which is unchanged.
+## Native Android app, Mizu 水 (v3.0.0)
+A second Android app, written natively in Kotlin, separate from the Capacitor one. The project is in `native-android/`; the package is `com.mizu.nativeapp` and the home-screen name is "Mizu 水" (it was "Mizu Native" until 2.2.0). It installs next to the Capacitor app (`com.mizu.watercup`), which is unchanged.
 
 - **Same behaviour as the web app in sensor mode:** the same water model, calibration, drops, scene, cup, HUD, volume slider (50–310 ml, 250 ml default), see-through cup and calibrate dialog. The physics files are line-for-line ports of `app/src/sim`, `input/motion.ts` and `vehicle/sensorCar.ts`.
 - **Why native:**
   - the accelerometer is read directly at 100 per second, rather than about 60 through the WebView;
   - haptics use Android's own effects: segment ticks on the slider, threshold ticks at the ends, a heavy click on a spill;
   - controller rumble works through the controller's own motor;
-  - the APK is 113 KB, against several MB for the WebView app.
+  - the APK is about 1.8 MB with Material 3 (it was 113–160 KB with plain views), against several MB for the WebView app.
 - **Portrait only**, Android 11 and up (minSdk 30: it used Android 11 calls, so on Android 10 it would have crashed at launch).
-- **Screen:** a "Mizu 水 ›" title pill at the top left, on the same row as the water and see-through buttons; the speed gauge under it. No status pill (calibration shows as a thin blue line in the title pill).
-- **Settings** (tap the title pill):
-  - **Drive history:** every drive, newest first, with distance, time, peak g and spills. A drive opens to its summary and its own log, with Share, Save file (to Downloads/Mizu) and Delete. A drive in progress shows at the top, live.
+- **Material 3** (since 3.0.0): Material Components for Android 1.14 with the Expressive theme (`Theme.Material3Expressive.DayNight.NoActionBar`). The colours are an M3 scheme from Mizu's water blue (#2F86C8), light and dark. On Android 12+ Settings and the drive pages take the wallpaper's colours (dynamic colour); the main screen keeps the water blue, because it's part of the scene.
+- **Screen:** a tonal "Mizu 水 ›" button at the top left, on the same row as the water and see-through toggle buttons (Material icon buttons; checked, they change shape and colour); the speed gauge under it. Calibration shows as a thin progress bar inside the title button. The water panel is a Material card with a slider (50–310 ml in 5 ml steps) and the "% of the brim · cm to the rim" line. Refill is a filled icon button on the bottom card. The speed gauge and the bottom card are still drawn on the canvas every frame, now as Material surfaces in the theme's colours; above 110 km/h the gauge takes the error colours.
+- **Settings** (tap the title button): a large collapsing top app bar over segmented lists (rows rounded as a group, as in Android 16's settings), with icons, Material switches and section headers in the primary colour.
+  - **Drive history:** every drive, newest first, with distance, time, peak g and spills. A drive opens to its summary and its own log, with Share (filled button), Save file (tonal) and Delete (outlined, in the error colour, with a confirmation dialog). Saving shows a snackbar. A drive in progress shows at the top, live.
   - **Keep tracking in the background** (on by default).
   - **Live log:** everything since Mizu started, with live readings (what the old log panel showed).
   - About: the version.
 - **Drives are saved** in the app's private storage, `files/drives/<id>.json` (summary) and `<id>.log` (log). Each log starts a minute before the drive. A drive in progress is saved every 30 s; if the app is killed it shows as "unfinished" with everything up to then. The newest 200 are kept.
 - **Background tracking:** a foreground service (`DriveService`, type location) keeps sensors and GPS running with the app closed or the screen off. It shows a "Watching the cup" / "Drive in progress" notification with a Stop button, holds a partial wake lock (renewed every 5 s), and stops by itself after 10 minutes parked with Mizu closed. It starts when Mizu opens, if location is allowed.
-- **While driving** (GPS above 10 km/h; back after 5 s below 3 km/h): the title pill, buttons and refill dim to 35% and ignore taps; an open water panel or calibrate question closes. The speed gauge, cup and card stay. Spill and calibration buzzes only happen with Mizu on screen.
+- **While driving** (GPS above 10 km/h; back after 5 s below 3 km/h): the title button, toggle buttons and refill dim to 35% and ignore taps (TalkBack clicks too); an open water panel or calibrate question closes. The speed gauge, cup and card stay. Spill and calibration buzzes only happen with Mizu on screen.
 - **How it runs:**
   - the simulation is `engine/Engine.kt`, on its own thread at a fixed 120 Hz, apart from any screen, so it keeps going in the background;
-  - one custom `View` draws it on the hardware canvas, once per display frame: the scene in 393-wide points, the HUD in dp;
+  - one custom `View` draws it on the hardware canvas, once per display frame: the scene in 393-wide points, the gauge and bottom card in dp. The Material controls are real views on top (`ui/Controls.kt`), placed from the same layout so they line up; they're only touched outside the engine lock, and only when something changed;
+  - a light/dark switch doesn't restart the main screen: the controls are rebuilt in the new colours;
   - the water surface is one `drawVertices` call a frame.
 - **Code** (`app/src/main/kotlin/com/mizu/nativeapp/`):
   - `sim/`: water, calibration, drops;
   - `sensors/`: accelerometer filter, GPS, sensor car;
   - `render/`: scene, cup;
   - `engine/`: the simulation thread and the drive recorder;
-  - `ui/`: HUD, log, the settings-page builder;
+  - `ui/`: the canvas HUD (`Hud.kt`), the Material controls over it (`Controls.kt`), the log, the Material page builder (`Page.kt`);
+  - `res/layout/`: the page scaffold, a list row, the drive actions, the main-screen controls;
   - `MizuView.kt`: drawing, touch, haptics;
-  - `MainActivity.kt`: full screen, permissions, controller keys;
+  - `MainActivity.kt`: full screen, permissions, controller keys, rebuilding the controls on a light/dark switch;
+  - `MizuApp.kt`: dynamic colour for every screen but the main one;
   - `SettingsActivity.kt`, `DriveActivity.kt`: Settings, a drive's page, the live log;
   - `DriveService.kt`: background tracking.
 - **Controller:** A/B answer dialogs, Y or Menu refills, X asks to calibrate. Rumble on a spill and on calibration.
@@ -130,7 +134,7 @@ The controller rumbles when water spills. The legend beside the phone is clickab
 - **Title pill** "Mizu 水 ›" at the top left, on the same row as the water and see-through buttons (14 Dec: it replaced the big title and the status pill). It opens **Settings**: drive history (each drive opens to its summary and log, with Copy, Download and Delete), tracking, the live log and the version. Calibration shows as a thin blue line along the bottom of the pill.
 - **Water state** (for the log and drive stats, no longer shown as a pill): Steady; Sloshing, water within 0.75 cm of the rim; Floating, under 0.55 g over a crest; Spilling, until 0.9 s after the last drop; Calibrating and Calibrated. Spilling and calibration count at once; otherwise a state must hold 220 ms.
 - **While driving** (real sensors only; above 10 km/h, back after 5 s below 3 km/h): the title pill, buttons and refill dim to 35% and ignore taps, and an open water panel or dialog closes. The keyboard car cruises at 61 km/h, so the preview leaves the controls on.
-- **Drive history:** drives are kept in localStorage (`mizu.drives`, the newest 20, 1500 log lines each), preview drives included and marked "preview". The native app keeps them as files; see [[#Native Android app (v2.2.0)]].
+- **Drive history:** drives are kept in localStorage (`mizu.drives`, the newest 20, 1500 log lines each), preview drives included and marked "preview". The native app keeps them as files; see [[#Native Android app, Mizu 水 (v3.0.0)]].
 - **Speed gauge** at the top left, under the title pill. It's a round glass dial with a 240° arc from 0 to 180 km/h (the car's top speed, 50 m/s), ticks every 30 km/h and the number in the middle. From 110 km/h (`SPEEDO_RED` in `ui/hud.ts`) the dial glows red: red arc, red-tinted glass and a red halo, fading in and out over 0.3 s. The bottom card now holds only the g-meter, water % and refill. The car starts at about 61 km/h; full braking takes off roughly 15 km/h per second.
 - **See-through cup:** clear plastic walls show the whole water column, and the console goes semi-transparent so you can see down to the cup floor. The setting is remembered.
 - **Live log** (Settings → Live log, or L): a panel over the road that leaves the cup visible, and you can keep driving with it open.

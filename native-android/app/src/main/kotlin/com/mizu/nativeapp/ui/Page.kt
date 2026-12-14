@@ -1,159 +1,117 @@
 package com.mizu.nativeapp.ui
 
-import android.app.Activity
-import android.content.res.ColorStateList
-import android.content.res.Configuration
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
-import android.text.TextUtils
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
+import androidx.annotation.DrawableRes
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.appbar.CollapsingToolbarLayout
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.listitem.ListItemLayout
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.mizu.nativeapp.R
 
 /**
- * A settings-style page built from plain Android views (no libraries): a
- * large title, grouped rounded sections of rows, and footnotes, in the
- * system's light or dark look. Used by Settings and the drive pages.
+ * A Material 3 page: a large top app bar that collapses as you scroll, then
+ * sections of segmented list rows (rounded as a group, the Android 16
+ * settings look), with notes under them. Used by Settings and the drive pages.
  */
-class Page(val activity: Activity, title: String, back: String) {
-    val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    val bg = if (night) Color.BLACK else 0xFFF2F2F7.toInt()
-    val card = if (night) 0xFF1C1C1E.toInt() else Color.WHITE
-    val fg = if (night) Color.WHITE else Color.BLACK
-    val fg2 = if (night) 0xFF8E8E93.toInt() else 0xFF6C6C70.toInt()
-    val line = if (night) 0xFF38383A.toInt() else 0xFFC6C6C8.toInt()
-    val accent = if (night) 0xFF5AC8FA.toInt() else 0xFF0A84FF.toInt()
-    val red = 0xFFFF453A.toInt()
+class Page(val activity: AppCompatActivity, title: String) {
+    private val inflater = activity.layoutInflater
     private val d = activity.resources.displayMetrics.density
-    fun dp(v: Float) = (v * d).toInt()
-    fun dp(v: Int) = dp(v.toFloat())
+    fun dp(v: Int) = (v * d).toInt()
 
-    val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    val scroll = ScrollView(activity).apply {
-        setBackgroundColor(bg)
-        isFillViewport = true
-        addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    }
+    val root: View = inflater.inflate(R.layout.page, null)
+    val toolbar: MaterialToolbar = root.findViewById(R.id.toolbar)
+    val body: LinearLayout = root.findViewById(R.id.body)
+    val primary = MaterialColors.getColor(root, androidx.appcompat.R.attr.colorPrimary)
 
     init {
-        activity.window.setBackgroundDrawable(ColorDrawable(bg))
-        // Edge to edge: keep the content clear of the status and navigation bars
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
-            val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            body.setPadding(b.left, b.top, b.right, b.bottom + dp(24))
+        activity.enableEdgeToEdge()
+        root.findViewById<CollapsingToolbarLayout>(R.id.collapsing).title = title
+        toolbar.setNavigationOnClickListener { activity.finish() }
+        // The app bar handles the status bar itself; the list keeps clear of the navigation bar
+        val scroll = root.findViewById<NestedScrollView>(R.id.scroll)
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, 0, b.right, b.bottom + dp(24))
             insets
         }
-        // Back, top left, in the accent colour
-        body.addView(TextView(activity).apply {
-            text = "‹ $back"
-            setTextColor(accent)
-            textSize = 17f
-            setPadding(dp(16), dp(12), dp(16), dp(4))
-            background = ripple(Color.TRANSPARENT, 0f)
-            setOnClickListener { activity.finish() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        body.addView(TextView(activity).apply {
-            text = title
-            setTextColor(fg)
-            textSize = 32f
-            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
-            setPadding(dp(20), dp(2), dp(20), dp(6))
-        })
-        activity.setContentView(scroll)
-        // Dark status bar icons on the light page (the window has a view only after setContentView)
-        activity.window.insetsController?.setSystemBarsAppearance(
-            if (night) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+        activity.setContentView(root)
     }
 
-    fun ripple(base: Int, radius: Float): RippleDrawable {
-        val shape = GradientDrawable().apply { setColor(base); cornerRadius = radius }
-        val mask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = radius }
-        return RippleDrawable(ColorStateList.valueOf(if (night) 0x33FFFFFF else 0x1F000000), shape, mask)
-    }
-
-    /** A section: its small header, a rounded card to put rows in, and the card returned. */
-    fun section(header: String?): LinearLayout {
-        if (header != null) body.addView(TextView(activity).apply {
-            text = header.uppercase()
-            setTextColor(fg2)
-            textSize = 13f
-            letterSpacing = 0.02f
-            setPadding(dp(36), dp(22), dp(36), dp(7))
-        })
-        val c = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(card); cornerRadius = dp(12).toFloat() }
-            clipToOutline = true
+    /** A group of rows under a small header; rows are rounded together as one segmented list. */
+    inner class Section(val list: LinearLayout) {
+        private val items = mutableListOf<ListItemLayout>()
+        fun add(item: ListItemLayout) {
+            list.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (items.isNotEmpty()) topMargin = dp(2)
+            })
+            items.add(item)
+            for ((i, it) in items.withIndex()) it.updateAppearance(i, items.size)
         }
-        body.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(16); rightMargin = dp(16)
-            if (header == null) topMargin = dp(20)
+    }
+
+    fun section(header: String?): Section {
+        if (header != null) body.addView(TextView(activity).apply {
+            text = header
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
+            setTextColor(primary)
+            setPadding(dp(32), dp(20), dp(32), dp(8))
         })
-        return c
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(16); rightMargin = dp(16)
+            if (header == null) topMargin = dp(8)
+        })
+        return Section(list)
     }
 
     fun footer(text: String) = TextView(activity).apply {
         this.text = text
-        setTextColor(fg2)
-        textSize = 13f
-        setLineSpacing(0f, 1.15f)
-        setPadding(dp(36), dp(7), dp(36), dp(0))
+        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+        setTextColor(MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurfaceVariant))
+        setPadding(dp(32), dp(8), dp(32), 0)
     }.also { body.addView(it) }
 
-    /** A hairline between rows, inset like iOS. */
-    private fun divider(card: LinearLayout) {
-        if (card.childCount == 0) return
-        card.addView(View(activity).apply { setBackgroundColor(line) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, dp(0.5f))).apply { leftMargin = dp(16) })
+    /**
+     * A row: headline, optional supporting text and value at the end; a
+     * chevron when it opens a page. `accent` colours the headline and icon
+     * in the primary colour, for rows that ask for something.
+     */
+    fun row(section: Section, title: String, subtitle: String? = null, value: String? = null,
+            @DrawableRes icon: Int = 0, accent: Boolean = false, onClick: (() -> Unit)? = null): Row {
+        val item = inflater.inflate(R.layout.list_row, section.list, false) as ListItemLayout
+        val r = Row(item)
+        r.title.text = title
+        r.set(subtitle = subtitle, value = value)
+        if (icon != 0) r.icon.apply { setImageResource(icon); visibility = View.VISIBLE }
+        if (accent) {
+            r.title.setTextColor(primary)
+            r.icon.imageTintList = android.content.res.ColorStateList.valueOf(primary)
+        }
+        if (onClick != null) {
+            item.setOnClickListener { onClick() }
+            if (!accent) item.findViewById<ImageView>(R.id.chevron).visibility = View.VISIBLE
+        }
+        section.add(item)
+        return r
     }
 
-    /** A row: title, optional subtitle, optional value at the right, chevron when it opens something. */
-    fun row(card: LinearLayout, title: String, subtitle: String? = null, value: String? = null,
-            color: Int = fg, onClick: (() -> Unit)? = null): Row {
-        divider(card)
-        val r = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(48)
-            setPadding(dp(16), dp(10), dp(14), dp(10))
-            if (onClick != null) { background = ripple(Color.TRANSPARENT, 0f); setOnClickListener { onClick() } }
-        }
-        val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val t = TextView(activity).apply { text = title; setTextColor(color); textSize = 17f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        texts.addView(t)
-        val s = TextView(activity).apply {
-            setTextColor(fg2); textSize = 14f; setPadding(0, dp(2), 0, 0)
-            visibility = if (subtitle == null) View.GONE else View.VISIBLE
-            text = subtitle
-        }
-        texts.addView(s)
-        r.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val v = TextView(activity).apply {
-            setTextColor(fg2); textSize = 17f; setPadding(dp(8), 0, 0, 0)
-            visibility = if (value == null) View.GONE else View.VISIBLE
-            text = value
-        }
-        r.addView(v)
-        if (onClick != null && color == fg) r.addView(TextView(activity).apply {
-            text = "›"; setTextColor(fg2.withAlphaInt(0.7)); textSize = 22f; setPadding(dp(10), 0, 0, dp(2))
-        })
-        card.addView(r)
-        return Row(t, s, v)
-    }
-
-    class Row(val title: TextView, val subtitle: TextView, val value: TextView) {
+    class Row(val item: View) {
+        val icon: ImageView = item.findViewById(R.id.icon)
+        val title: TextView = item.findViewById(R.id.title)
+        val subtitle: TextView = item.findViewById(R.id.subtitle)
+        val value: TextView = item.findViewById(R.id.value)
+        val toggle: MaterialSwitch = item.findViewById(R.id.toggle)
         fun set(title: String? = null, subtitle: String? = null, value: String? = null) {
             title?.let { this.title.text = it }
             subtitle?.let { this.subtitle.text = it; this.subtitle.visibility = View.VISIBLE }
@@ -161,48 +119,39 @@ class Page(val activity: Activity, title: String, back: String) {
         }
     }
 
-    fun switchRow(card: LinearLayout, title: String, on: Boolean, changed: (Boolean) -> Unit): Switch {
-        divider(card)
-        val sw = Switch(activity).apply {
-            text = title
-            textSize = 17f
-            setTextColor(fg)
-            isChecked = on
-            minimumHeight = dp(48)
-            setPadding(dp(16), dp(6), dp(14), dp(6))
-            setOnCheckedChangeListener { _, b -> changed(b) }
-        }
-        card.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    /** A row with a switch at the end; tapping anywhere on the row flips it. */
+    fun switchRow(section: Section, title: String, subtitle: String?, @DrawableRes icon: Int, on: Boolean, changed: (Boolean) -> Unit): MaterialSwitch {
+        val r = row(section, title, subtitle, icon = icon)
+        val sw = r.toggle
+        sw.visibility = View.VISIBLE
+        sw.isChecked = on
+        // Listen only after the first state is set, or building the page would flip the setting
+        sw.setOnCheckedChangeListener { _, b -> changed(b) }
+        r.item.setOnClickListener { sw.toggle() }
         return sw
     }
 
-    /** A row of pill buttons under a section, e.g. Share · Save · Delete. */
-    fun buttons(vararg items: Triple<String, Int, () -> Unit>) {
-        val r = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), dp(14), dp(16), 0) }
-        for ((i, b) in items.withIndex()) {
-            r.addView(TextView(activity).apply {
-                text = b.first
-                setTextColor(b.second)
-                textSize = 16f
-                typeface = Typeface.create(Typeface.DEFAULT, 600, false)
-                gravity = Gravity.CENTER
-                minimumHeight = dp(44)
-                background = ripple(card, dp(22).toFloat())
-                setOnClickListener { b.third() }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(10) })
+    /** Share · Save file · Delete (Delete only when `delete` is given). */
+    fun actions(share: () -> Unit, save: () -> Unit, delete: (() -> Unit)?) {
+        val v = inflater.inflate(R.layout.drive_actions, body, false)
+        v.findViewById<MaterialButton>(R.id.share).setOnClickListener { share() }
+        v.findViewById<MaterialButton>(R.id.save).setOnClickListener { save() }
+        v.findViewById<MaterialButton>(R.id.delete).apply {
+            if (delete == null) visibility = View.GONE else setOnClickListener { delete() }
         }
-        body.addView(r)
+        body.addView(v)
     }
 
-    /** Monospace text in a card, selectable: the log. */
-    fun mono(card: LinearLayout): TextView = TextView(activity).apply {
-        typeface = Typeface.MONOSPACE
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        setTextColor(fg)
-        setLineSpacing(0f, 1.1f)
-        setTextIsSelectable(true)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-    }.also { card.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
-
-    private fun Int.withAlphaInt(a: Double) = (this and 0xFFFFFF) or ((a * 255).toInt() shl 24)
+    /** The log: monospace and selectable, in its own card. */
+    fun log(header: String): TextView {
+        body.addView(TextView(activity).apply {
+            text = header
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
+            setTextColor(primary)
+            setPadding(dp(32), dp(20), dp(32), dp(8))
+        })
+        val card = inflater.inflate(R.layout.log_card, body, false)
+        body.addView(card)
+        return card.findViewById(R.id.log)
+    }
 }

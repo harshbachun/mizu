@@ -1,6 +1,5 @@
 package com.mizu.nativeapp
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -8,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateUtils
+import androidx.appcompat.app.AppCompatActivity
 import com.mizu.nativeapp.engine.Engine
 import com.mizu.nativeapp.sensors.DriveSummary
 import com.mizu.nativeapp.ui.Page
@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  * Settings, opened from the title pill: drive history (each drive keeps its
  * own log), background tracking, the live log, and the version.
  */
-class SettingsActivity : Activity() {
+class SettingsActivity : AppCompatActivity() {
     private lateinit var page: Page
     private var current: Page.Row? = null
     private val main = Handler(Looper.getMainLooper())
@@ -63,7 +63,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun build() {
-        page = Page(this, "Settings", "Mizu")
+        page = Page(this, "Settings")
         val p = page
 
         // Drive history
@@ -73,46 +73,48 @@ class SettingsActivity : Activity() {
         current = null
         hadCurrent = Engine.recorder.current != null
         if (hadCurrent) {
-            current = p.row(history, "Drive in progress", "…", color = p.accent) {
+            current = p.row(history, "Drive in progress", "…", icon = R.drawable.ic_car, accent = true) {
                 startActivity(Intent(this, DriveActivity::class.java).putExtra(DriveActivity.EXTRA_CURRENT, true))
             }
             refreshCurrent()
         }
         for (d in drives) {
-            p.row(history, whenText(d.start) + if (d.finished) "" else " · unfinished", oneLine(d.s, d.start, d.end)) {
+            p.row(history, whenText(d.start) + if (d.finished) "" else " · unfinished", oneLine(d.s, d.start, d.end), icon = R.drawable.ic_car) {
                 startActivity(Intent(this, DriveActivity::class.java).putExtra(DriveActivity.EXTRA_ID, d.id))
             }
         }
-        if (drives.isEmpty() && !hadCurrent) p.row(history, "No drives yet", "Drive with Mizu on and they'll show here.")
+        if (drives.isEmpty() && !hadCurrent) p.row(history, "No drives yet", "Drive with Mizu on and they'll show here.", icon = R.drawable.ic_car)
         p.footer("A drive starts above 10 km/h and ends after a minute stopped. Each keeps its own log from a minute before it started: open one to share it or save it as a file.")
 
         // Tracking
         val tracking = p.section("Tracking")
         val hasLocation = Engine.hasLocation(this)
-        p.switchRow(tracking, "Keep tracking in the background", DriveService.enabled(this)) { on ->
+        p.switchRow(tracking, "Keep tracking in the background", "Watch the cup and record drives with Mizu closed",
+            R.drawable.ic_track, DriveService.enabled(this)) { on ->
             Engine.prefs.edit().putBoolean(DriveService.PREF_TRACK, on).apply()
             Engine.diag.log("Background tracking ${if (on) "allowed" else "turned off"} in Settings")
             if (on) DriveService.startIfWanted(this) else DriveService.stop(this)
         }
-        if (!hasLocation) p.row(tracking, "Allow location", "Needed for speed, drives and background tracking", color = p.accent) {
+        if (!hasLocation) p.row(tracking, "Allow location", "Needed for speed, drives and background tracking",
+            icon = R.drawable.ic_location, accent = true) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
         p.footer("With Mizu closed or the screen off, it keeps watching the cup and recording drives, and shows a notification while it does. Stop it there any time; it also stops by itself after 10 minutes parked.")
 
         // Driving
         val driving = p.section("While driving")
-        p.row(driving, "Controls dim above 10 km/h", "The buttons fade and ignore taps until you've stopped for 5 seconds.")
+        p.row(driving, "Controls dim above 10 km/h", "The buttons fade and ignore taps until you've stopped for 5 seconds.", icon = R.drawable.ic_dim)
 
         // Diagnostics
         val diag = p.section("Diagnostics")
-        p.row(diag, "Live log", "Everything since Mizu started, with sensor readings") {
+        p.row(diag, "Live log", "Everything since Mizu started, with sensor readings", icon = R.drawable.ic_log) {
             startActivity(Intent(this, DriveActivity::class.java).putExtra(DriveActivity.EXTRA_LIVE, true))
         }
 
         // About
         val about = p.section("About")
         val version = packageManager.getPackageInfo(packageName, 0).versionName
-        p.row(about, "Mizu Native", value = version)
+        p.row(about, getString(R.string.app_name), value = version, icon = R.drawable.ic_info)
         p.footer("水 · keep every drop. Drive smoothly: the cup only spills when you don't.")
     }
 

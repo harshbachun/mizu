@@ -1,7 +1,5 @@
 package com.mizu.nativeapp
 
-import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -11,7 +9,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.widget.TextView
-import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.mizu.nativeapp.engine.Engine
 import com.mizu.nativeapp.engine.SavedDrive
 import com.mizu.nativeapp.sensors.DriveSummary
@@ -25,7 +25,7 @@ import java.util.Locale
  * in Downloads/Mizu). Also shows the drive in progress, and the live log
  * (everything since Mizu started, with current readings).
  */
-class DriveActivity : Activity() {
+class DriveActivity : AppCompatActivity() {
     private lateinit var page: Page
     private var logView: TextView? = null
     private var statsRows: List<Page.Row> = emptyList()
@@ -65,7 +65,7 @@ class DriveActivity : Activity() {
     // ------------------------------------------------------------------ pages
 
     private fun buildSaved(d: SavedDrive) {
-        page = Page(this, SettingsActivity.whenText(d.start), "Settings")
+        page = Page(this, SettingsActivity.whenText(d.start))
         summary(d.s, d.start, d.end, d.fillMl, d.finished)
         val log = Engine.recorder.log(d.id)
         actions(header(d.start) + "${d.s}\n\n" + log, fileName(d.start), delete = d.id)
@@ -74,7 +74,7 @@ class DriveActivity : Activity() {
 
     private fun buildCurrent() {
         val c = Engine.recorder.current ?: run { finish(); return }
-        page = Page(this, "Drive in progress", "Settings")
+        page = Page(this, "Drive in progress")
         statsRows = summary(c.s, c.id, System.currentTimeMillis(), c.fillMl, true)
         actions(null, fileName(c.id), delete = null)
         logSection("")
@@ -82,7 +82,7 @@ class DriveActivity : Activity() {
     }
 
     private fun buildLive() {
-        page = Page(this, "Live log", "Settings")
+        page = Page(this, "Live log")
         val card = page.section("Now")
         statsRows = Engine.stats().map { (k, v) -> page.row(card, k, value = v) }
         actions(null, "mizu-log-${stamp(System.currentTimeMillis())}.txt", delete = null)
@@ -112,19 +112,12 @@ class DriveActivity : Activity() {
     }
 
     private fun actions(fixed: String?, name: String, delete: Long?) {
-        val p = page
         val text = { fixed ?: fullText() }
-        val items = mutableListOf(
-            Triple("Share", p.accent) { share(text(), name) },
-            Triple("Save file", p.accent) { save(text(), name) },
-        )
-        if (delete != null) items.add(Triple("Delete", p.red) { confirmDelete(delete) })
-        p.buttons(*items.toTypedArray())
+        page.actions({ share(text(), name) }, { save(text(), name) }, delete?.let { id -> { confirmDelete(id) } })
     }
 
     private fun logSection(log: String) {
-        val card = page.section("Log")
-        logView = page.mono(card).also { it.text = shown(log) }
+        logView = page.log("Log").also { it.text = shown(log) }
     }
 
     /** Long logs: the page shows the last 2000 lines; Share and Save have all of them. */
@@ -170,7 +163,7 @@ class DriveActivity : Activity() {
     private fun header(start: Long): String {
         val v = packageManager.getPackageInfo(packageName, 0).versionName
         val day = SimpleDateFormat("EEE d MMM yyyy, HH:mm", Locale.US).format(Date(start))
-        return "Mizu Native $v · drive of $day\n"
+        return "${getString(R.string.app_name)} $v · drive of $day\n"
     }
 
     // ------------------------------------------------------------------ share, save, delete
@@ -188,7 +181,7 @@ class DriveActivity : Activity() {
     }
 
     private fun save(text: String, name: String) {
-        if (write(text, name) != null) Toast.makeText(this, "Saved to Downloads/Mizu/$name", Toast.LENGTH_LONG).show()
+        if (write(text, name) != null) Snackbar.make(page.root, "Saved to Downloads/Mizu/$name", Snackbar.LENGTH_LONG).show()
     }
 
     /** Write to Downloads/Mizu through MediaStore: no storage permission needed. */
@@ -202,12 +195,13 @@ class DriveActivity : Activity() {
         contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
         uri
     }.getOrElse {
-        Toast.makeText(this, "Couldn't save the file: ${it.message}", Toast.LENGTH_LONG).show()
+        Snackbar.make(page.root, "Couldn't save the file: ${it.message}", Snackbar.LENGTH_LONG).show()
         null
     }
 
     private fun confirmDelete(id: Long) {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_delete)
             .setTitle("Delete this drive?")
             .setMessage("Its summary and log are removed from this phone. This can't be undone.")
             .setNegativeButton("Cancel", null)

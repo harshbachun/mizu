@@ -159,7 +159,7 @@ object Engine {
         }
 
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName
-        diag.log("Started: Mizu Native $version, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, $fillMl ml", Diag.Kind.INFO)
+        diag.log("Started: Mizu $version, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, $fillMl ml", Diag.Kind.INFO)
         val a = motion.accelerometer
         if (a == null) diag.log("No accelerometer: the water can't follow the car", Diag.Kind.ERROR)
         else diag.log("Accelerometer: ${a.name} (${a.vendor}), fastest ${if (a.minDelay > 0) 1_000_000 / a.minDelay else 0} Hz", Diag.Kind.INFO)
