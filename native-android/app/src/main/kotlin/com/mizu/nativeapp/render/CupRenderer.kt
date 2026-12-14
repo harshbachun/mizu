@@ -11,7 +11,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Region
 import android.graphics.Shader
-import android.graphics.Typeface
 import com.mizu.nativeapp.sensors.SensorCar
 import com.mizu.nativeapp.sim.Drop
 import com.mizu.nativeapp.sim.HOLDER_PAD
@@ -51,7 +50,6 @@ private const val CUP_LIGHT = 0xFFFBF7EF.toInt()
 private const val CUP = 0xFFEEE5D5.toInt()
 private const val CUP_SHADE = 0xFFD8CCB6.toInt()
 private const val CUP_SHADE2 = 0xFFC8B99F.toInt()
-private const val ACCENT = 0xFFE0603F.toInt()
 
 private fun rgba(r: Int, g: Int, b: Int, a: Double) = Color.argb((a * 255 + 0.5).toInt(), r, g, b)
 
@@ -78,12 +76,6 @@ class CupRenderer {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
     private val plain = Paint() // drawVertices: no anti-aliasing, so neighbouring triangles leave no seams
     private val atop = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
-    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = INK
-        textSize = 50f
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.SERIF, 600, false)
-    }
     private val path = Path()
     private val oval = RectF()
 
@@ -111,8 +103,6 @@ class CupRenderer {
     private val trimFront = Path()
     private val trimLight = Path()
     private val body = Path()
-    private val bandInk = Path()
-    private val bandAccent = Path()
     private val occl1 = Path()
     private val occl2 = Path()
     private val opening = Path()
@@ -233,8 +223,6 @@ class CupRenderer {
             ring(p, water.radiusAt(z1), z1, PI * 2, PI, move = false)
             p.close()
         }
-        band(bandInk, 6.55, 7.25)
-        band(bandAccent, 7.5, 7.62)
         band(occl1, Z_CONSOLE - 1, Z_CONSOLE + 0.95)
         band(occl2, Z_CONSOLE - 1, Z_CONSOLE + 0.45)
 
@@ -354,22 +342,7 @@ class CupRenderer {
         fill.shader = cupShade
         c.drawPath(body, fill)
         fill.shader = null
-        // Bands: navy stripe and a thin vermilion line
-        fill.color = INK
-        c.drawPath(bandInk, fill)
-        fill.color = ACCENT
-        c.drawPath(bandAccent, fill)
-
-        // 水 mark
-        val zm = 4.55
-        val mx = px(0.0) - 0.6f * S
-        val my = py(-water.radiusAt(zm), zm)
-        c.save()
-        c.translate(mx, my)
-        c.scale(1f, 0.92f)
-        val fm = markPaint.fontMetrics
-        c.drawText("水", 0f, -(fm.ascent + fm.descent) / 2, markPaint)
-        c.restore()
+        // A plain paper cup: no print
 
         // Paper seam
         stroke.color = rgba(27, 34, 51, 0.12)

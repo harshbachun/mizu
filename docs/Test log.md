@@ -528,3 +528,10 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
   - tsc, 55/55 tests, build.
 - **Not checked:** the Capacitor app (unchanged, so not rebuilt), Firefox's slider (styled, not looked at).
 
+## A plain paper cup
+14 Dec. Web and native.
+- **Asked for:** remove the navy band, the red line and the 水 from the paper cup; keep its colours.
+- **Done:** the cup is plain cream paper with the same shading, seam and holder shadow, in both apps (`renderer.ts`, `CupRenderer.kt`).
+- **Checked:** web in the preview (iPhone frame); tsc, 55/55 tests, build. Native: 19/19 tests, release build, lint clean.
+- **Not checked:** the native cup on screen (the emulator was off; the change mirrors the web one line for line).
+

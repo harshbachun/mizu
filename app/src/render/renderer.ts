@@ -298,7 +298,7 @@ export class Renderer {
     ctx.fillStyle = sh
     ctx.fill(body)
 
-    // Bands: navy stripe and a thin vermilion line
+    // A plain paper cup: no print. `band` shades where it sinks into the holder.
     const band = (z0: number, z1: number, color: string) => {
       ctx.fillStyle = color
       ctx.beginPath()
@@ -307,21 +307,6 @@ export class Renderer {
       ctx.closePath()
       ctx.fill()
     }
-    band(6.55, 7.25, INK)
-    band(7.5, 7.62, C.accent)
-
-    // 水 mark
-    const zm = 4.55
-    const [mx, my] = this.P(0, -water.radiusAt(zm), zm)
-    ctx.save()
-    ctx.translate(mx - 0.6 * S, my)
-    ctx.scale(1, 0.92)
-    ctx.fillStyle = INK
-    ctx.font = '600 50px "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('水', 0, 0)
-    ctx.restore()
 
     // Paper seam
     ctx.strokeStyle = 'rgba(27, 34, 51, 0.12)'
