@@ -7,7 +7,7 @@ import type { Forces, WaterModel } from '../sim/types'
 import type { Particles } from '../sim/particles'
 import { buzz } from './haptics'
 
-/** The pill shows Spilling until this long (s) after the last drop leaves; the diagnostics log uses the same window. */
+/** A spill episode lasts until this long (s) after the last drop leaves; the log uses the same window. */
 export const SPILL_HOLD = 0.9
 
 type State = 'steady' | 'slosh' | 'spill' | 'float' | 'calibrate' | 'calibrated'
@@ -20,10 +20,14 @@ const SPEEDO_MAX = 180
 /** From this speed (km/h) the gauge glows red. */
 const SPEEDO_RED = 110
 
-/** The small amount of interface around the cup: state pill, g-meter, water left. */
+/**
+ * The small amount of interface around the cup: title pill (opens Settings),
+ * speed gauge, g-meter, water left. While driving, the controls dim and ignore
+ * taps (`.screen.driving`), as in the native app.
+ */
 export class Hud {
-  private pill = document.getElementById('pill')!
-  private pillText = this.pill.querySelector('span')!
+  private screen = document.querySelector<HTMLElement>('.screen')!
+  private titleBtn = document.getElementById('titleBtn')!
   private waterEl = document.getElementById('water')!
   private speedEl = document.getElementById('speed')!
   private speedShown = -1
@@ -44,7 +48,6 @@ export class Hud {
   private waterValue = 100
   private waterVel = 0
   private last = performance.now()
-  private pillAnim?: Animation
   /** When the shown state last matched the true one (ms). */
   private differsSince = 0
   private reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -55,16 +58,15 @@ export class Hud {
   private calBar = document.getElementById('calBar')!
   /** Set by main: what the refill button does. */
   onRefill: () => void = () => {}
-  /** Is the pill showing Spilling? The diagnostics log ends a spill when this turns false. */
+  /** Is the water spilling (until SPILL_HOLD after the last drop)? The log ends a spill when this turns false. */
   get spilling() { return this.state === 'spill' }
-  /** Water visibly moving: the pill shows Sloshing or Spilling. */
+  /** Water visibly moving: sloshing or spilling. */
   get sloshing() { return this.state === 'slosh' || this.state === 'spill' }
-  /** Set by main: told whenever the status pill changes. */
+  /** Set by main: told whenever the water's state changes (for the log). */
   onState: (label: string) => void = () => {}
 
   constructor(private controls: Controls, pad: GamepadInput, private calibration: Calibration) {
-    const screen = document.querySelector<HTMLElement>('.screen')!
-    onTheme((t) => (screen.dataset.theme = t.name))
+    onTheme((t) => (this.screen.dataset.theme = t.name))
     // Commit on release (click); the press state shows instantly via :active.
     // Refill only refills the cup; Space / Reset also resets the car.
     this.refill.addEventListener('click', () => this.onRefill())
@@ -118,6 +120,7 @@ export class Hud {
     let s: State = 'steady'
     const cal = this.calibration.phase
     this.calBar.style.width = `${this.calibration.progress * 100}%`
+    this.titleBtn.classList.toggle('calibrating', cal === 'sampling')
     if (cal === 'sampling') s = 'calibrate'
     else if (cal === 'done') s = 'calibrated'
     else if (particles.sinceSpill < SPILL_HOLD) s = 'spill'
@@ -135,10 +138,7 @@ export class Hud {
       if (s === 'spill') buzz(14)
       this.state = s
       this.differsSince = now0
-      this.pill.dataset.state = s
-      this.pillText.textContent = LABEL[s]
       this.onState(LABEL[s])
-      this.materialize()
     }
 
     // Spring the readout towards the real value instead of jumping
@@ -175,17 +175,13 @@ export class Hud {
     this.drawMeter(f)
   }
 
-  /** The new label arrives as a material: blur, scale and opacity together. */
-  private materialize() {
-    if (this.reduceMotion.matches) return
-    this.pillAnim?.cancel()
-    this.pillAnim = this.pillText.animate(
-      [
-        { opacity: 0, filter: 'blur(4px)', transform: 'translateY(3px) scale(0.96)' },
-        { opacity: 1, filter: 'blur(0)', transform: 'none' },
-      ],
-      { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
-    )
+  /** The car is moving: dim the controls (title pill, buttons, refill) so they don't draw the driver's eye. */
+  setDriving(on: boolean) {
+    this.screen.classList.toggle('driving', on)
+    for (const el of this.screen.querySelectorAll<HTMLElement>('.control')) {
+      if (on) el.setAttribute('aria-disabled', 'true')
+      else el.removeAttribute('aria-disabled')
+    }
   }
 
   private drawMeter(f: Forces) {

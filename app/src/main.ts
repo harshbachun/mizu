@@ -17,6 +17,10 @@ import { Calibration } from './sim/calibration'
 import { buzz } from './ui/haptics'
 import { Diag } from './ui/diag'
 import { DriveStats, driveText } from './vehicle/driveStats'
+import { DriveRecorder, Settings } from './ui/settings'
+
+/** Same version as Mizu Native: the two apps change together. */
+const VERSION = '2.2.0'
 
 const STEP = 1 / 120
 const diag = new Diag()
@@ -87,7 +91,7 @@ function askToCalibrate() {
     ],
   })
 }
-onCupTap(renderer.canvasEl, (x, y) => renderer.hitCup(x, y), askToCalibrate, () => !alert.open)
+onCupTap(renderer.canvasEl, (x, y) => renderer.hitCup(x, y), askToCalibrate, () => !alert.open && !driving)
 
 calibration.onPhase((p) => {
   diag.log(p === 'sampling' ? 'Calibration started' : p === 'done' ? 'Calibration done' : `Calibration ${p}`)
@@ -322,6 +326,26 @@ if (sensorMode) {
 
 // Back from the background, the phone may sit differently; hold the water until that's checked
 const drive = new DriveStats()
+// Drives and their logs, kept in the browser (Settings → Drive history)
+const recorder = new DriveRecorder()
+diag.onEntry = (line) => recorder.line(line)
+const settings = new Settings({
+  recorder,
+  version: VERSION,
+  sensorMode,
+  openLiveLog: () => diag.toggle(true),
+  log: (m) => diag.log(m),
+})
+// Opening Settings closes the panels under it
+new MutationObserver(() => {
+  if (!settings.open) return
+  if (!fillPanel.hidden) toggleFill(false)
+  diag.toggle(false)
+}).observe(document.getElementById('settings')!, { attributes: true, attributeFilter: ['hidden'] })
+// Driving (phone only): above 10 km/h the controls dim; back after 5 s below 3 km/h
+let driving = false
+let slowFor = 0
+window.addEventListener('pagehide', () => recorder.current && diag.log(`Page closed mid-drive: ${driveText(drive.s)}`, 'info'))
 document.addEventListener('visibilitychange', () => {
   if (!sensorMode) return
   if (document.hidden) {
@@ -373,11 +397,35 @@ function frame(now: number) {
       diag.log(MOUNT_WHY[why](Math.round(sensorCar.watch.offAngle)), why === 'first' ? 'info' : 'warn')
       calibration.start()
     }
-    const counting = sensorCar.hold < 0.05 && calibration.phase === 'idle'
-    const ended = drive.step(Math.min(0.1, dt / 1000), car.speed, felt, counting, hud.sloshing)
-    if (ended) diag.log(`Drive: ${driveText(ended)}`)
+    const kmh = car.speed * 3.6
+    if (!driving && kmh >= 10) {
+      driving = true
+      diag.log('Driving: controls dimmed', 'info')
+      if (!fillPanel.hidden) toggleFill(false)
+      if (alert.open) alert.choose('cancel')
+      hud.setDriving(true)
+    }
+    slowFor = driving && !(kmh >= 3) ? slowFor + dt / 1000 : 0
+    if (driving && slowFor > 5) {
+      driving = false
+      diag.log('Stopped: controls back', 'info')
+      hud.setDriving(false)
+    }
   }
-  // A logged spill lasts as long as the pill says Spilling, so one slosh is one entry
+  // Drives are recorded in the preview too (the keyboard car), so the history shows something
+  const counting = sensorMode ? sensorCar.hold < 0.05 && calibration.phase === 'idle' : calibration.phase === 'idle'
+  const wasActive = drive.active
+  const ended = drive.step(Math.min(0.1, dt / 1000), car.speed, felt, counting, hud.sloshing)
+  if (!wasActive && drive.active) {
+    recorder.begin(drive.s, fill, !sensorMode)
+    diag.log(`Drive started at ${kmhText(car.speed)}`)
+  }
+  if (ended) {
+    diag.log(`Drive: ${driveText(ended)}`)
+    recorder.finish()
+  }
+  recorder.tick()
+  // A logged spill lasts while drops keep leaving (SPILL_HOLD), so one slosh is one entry
   if (spillFrom >= 0 && !hud.spilling && particles.sinceSpill >= SPILL_HOLD) {
     const left = water.fraction()
     diag.log(`Spill ended: ${lossText(spillFrom - left)}, ${(left * 100).toFixed(1)}% left`, 'warn')

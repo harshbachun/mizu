@@ -126,6 +126,7 @@ html, body {
   height: 36.667px;
   border-radius: 20px;
   background: #000;
+  z-index: 20; /* hardware: above everything on screen */
 }
 .device[data-device="android"] .island { display: none; }
 
@@ -136,6 +137,7 @@ html, body {
   position: absolute;
   left: 196.333px;
   top: 15.333px;
+  z-index: 20;
   width: 19.333px;
   height: 19.333px;
   border-radius: 50%;
@@ -144,6 +146,7 @@ html, body {
 
 .statusbar {
   position: absolute;
+  z-index: 19; /* above Settings */
   top: 0;
   left: 0;
   right: 0;
@@ -176,43 +179,38 @@ html, body {
 }
 .battery i { display: block; width: 78%; height: 100%; border-radius: 1.5px; background: currentColor; }
 
-.topbar {
+/* Title pill, top left: opens Settings. On the same row as the round buttons. */
+.title-pill {
   position: absolute;
   top: calc(var(--safe-top) + 10px);
   left: 22px;
-  right: 22px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-.title h1 { font: 700 1.765rem/1.05 var(--font); letter-spacing: -0.02em; color: var(--fg); transition: color 0.3s ease; }
-.title p { margin-top: 4px; font: 500 0.765rem/1.1 var(--font); color: var(--fg2); letter-spacing: 0.01em; transition: color 0.3s ease; }
-
-.pill {
-  margin-top: 4px;
+  height: 44px;
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 30px;
-  min-width: 108px;
-  justify-content: center;
-  padding: 0 13px 0 11px;
+  padding: 0 14px 0 18px;
+  border: 0;
   border-radius: 999px;
-  font: 600 0.765rem/1 var(--font);
-  letter-spacing: 0.1px;
-  transition: background 0.25s ease, color 0.25s ease;
+  color: var(--glass-fg, #fff);
+  cursor: pointer;
+  --glass-tint: rgba(70, 82, 112, 0.32);
+  transition: transform 0.2s ease, opacity 0.35s ease;
 }
-.pill { position: relative; }
-.pill span { display: inline-block; }
-.pill i {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: #9fd6f5; box-shadow: 0 0 8px currentColor; color: #9fd6f5;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-.pill[data-state="slosh"] i { background: #f2b75b; color: #f2b75b; }
-.pill[data-state="spill"] { --glass-tint: rgba(224, 96, 63, 0.38); }
-.pill[data-state="spill"] i { background: #ff8a6a; color: #ff8a6a; }
-.pill[data-state="float"] i { background: #ffffff; color: #ffffff; }
+.title-pill b { font: 600 1.06rem/1 var(--font); letter-spacing: -0.01em; }
+.title-pill span { font: 500 0.94rem/1 var(--font); opacity: 0.6; }
+.title-pill svg { width: 16px; height: 16px; margin-left: 2px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.45; }
+.title-pill:active { transform: scale(0.95); transition-duration: 0.08s; }
+.title-pill:focus-visible { outline: 2px solid #9fd6f5; outline-offset: 3px; }
+/* Calibrating: a thin progress line along the bottom of the capsule */
+.title-pill .bar { position: absolute; left: 16px; right: 16px; bottom: 5px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.15); overflow: hidden; opacity: 0; transition: opacity 0.2s ease; }
+.title-pill .bar b { display: block; height: 100%; width: 0; background: #0a84ff; }
+.title-pill.calibrating .bar { opacity: 1; animation: pulse 0.8s ease-in-out infinite alternate; }
+.screen[data-theme="day"] .title-pill { --glass-tint: rgba(255, 255, 255, 0.42); --glass-fg: #141a28; }
+
+/* Driving: the controls fade and ignore taps (the speed gauge stays) */
+.screen .control { transition: opacity 0.35s ease, transform 0.2s ease; }
+.screen.driving .control { opacity: 0.35 !important; pointer-events: none; }
+.screen.driving .refill.show { opacity: 0.35 !important; }
 
 .card {
   position: absolute;
@@ -347,27 +345,13 @@ html, body {
 #scene.over-cup { cursor: pointer; }
 
 /* Calibration status */
-.pill[data-state="calibrate"] i { background: #0a84ff; color: #0a84ff; animation: pulse 0.8s ease-in-out infinite alternate; }
-.pill[data-state="calibrated"] i { background: #30d158; color: #30d158; }
 @keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
-.pill .bar {
-  position: absolute; left: 14px; right: 14px; bottom: 4px; height: 2px; border-radius: 1px;
-  background: rgba(255, 255, 255, 0.15); overflow: hidden; opacity: 0; transition: opacity 0.2s ease;
-}
-.pill .bar b { display: block; height: 100%; width: 0; background: #0a84ff; }
-.pill[data-state="calibrate"] .bar { opacity: 1; }
 
 /* ---------- light appearance ---------- */
 .screen[data-theme="day"] {
   --fg: #141a28;
   --fg2: rgba(20, 26, 40, 0.62);
 }
-.screen[data-theme="day"] .pill { --glass-tint: rgba(255, 255, 255, 0.42); --glass-fg: #141a28; }
-.screen[data-theme="day"] .pill[data-state="spill"] { --glass-tint: rgba(224, 96, 63, 0.5); --glass-fg: #fff; }
-.screen[data-theme="day"] .pill i { box-shadow: none; }
-.screen[data-theme="day"] .pill[data-state="steady"] i,
-.screen[data-theme="day"] .pill:not([data-state]) i { background: #2f86c8; }
-.screen[data-theme="day"] .pill[data-state="float"] i { background: #141a28; }
 
 /* ---------- legend ---------- */
 .legend { width: 260px; flex: none; }
@@ -448,24 +432,22 @@ li.on kbd { background: var(--ink); color: #fff; transform: scale(0.94); box-sha
 /* ---------- accessibility ---------- */
 @media (prefers-reduced-transparency: reduce) {
   .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .pill, .refill { --glass-tint: #2a3142; }
+  .title-pill, .refill { --glass-tint: #2a3142; }
   .card.glass { --glass-tint: #1c2230; }
-  .screen[data-theme="day"] .pill { --glass-tint: #eef1f5; }
-}
+  }
 @media (prefers-contrast: more) {
   .glass { --glass-tint: #10141d !important; --glass-fg: #fff !important; border: 1px solid rgba(255, 255, 255, 0.7); }
-  .title p, .readout .label, .readout small { color: #fff; }
+  .readout .label, .readout small { color: #fff; }
 }
 @media (prefers-reduced-motion: reduce) {
-  kbd, .pill, .pill i, .glass, .refill { transition: none; }
-  .pill[data-state="calibrate"] i { animation: none; }
-}
+  kbd, .glass, .refill, .control { transition: none; }
+  }
 
 @media (max-width: 860px) {
   .legend { display: none; }
 }
 
-/* Speed gauge: top left, under the title, mirroring the buttons on the right.
+/* Speed gauge: top left, under the title pill.
    A 240° dial from 0 to 180 km/h (the car's top speed), ticks every 30. */
 .speedo {
   position: absolute;
@@ -516,9 +498,9 @@ li.on kbd { background: var(--ink); color: #fff; transform: scale(0.94); box-sha
 .screen[data-theme="day"] .speedo.fast { --glass-tint: rgba(255, 59, 48, 0.3); --glass-fg: #fff; }
 .screen[data-theme="day"] .speedo.fast .fill { stroke: #ff3b30; }
 
-/* See-through toggle: under the status pill, 44pt */
+/* See-through toggle: on the title row, right, 44pt */
 .view-toggle {
-  position: absolute; top: calc(var(--safe-top) + 54px); right: 22px; width: 44px; height: 44px;
+  position: absolute; top: calc(var(--safe-top) + 10px); right: 22px; width: 44px; height: 44px;
   border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
   color: var(--fg); --glass-tint: rgba(70, 82, 110, 0.32);
   transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease;
@@ -531,11 +513,11 @@ li.on kbd { background: var(--ink); color: #fff; transform: scale(0.94); box-sha
 .view-toggle:focus-visible { outline: 2px solid #9fd6f5; outline-offset: 3px; }
 
 /* Water volume: button left of the log button, slider panel under the buttons */
-.fill-toggle { right: 126px; }
+.fill-toggle { right: 74px; }
 .fill-toggle[aria-expanded="true"] { --glass-tint: rgba(90, 200, 250, 0.42); color: #fff; }
 .fill-toggle[aria-expanded="true"] svg .fill { opacity: 0.9; fill: #9dd5f5; }
 .fill-panel {
-  position: absolute; top: calc(var(--safe-top) + 106px); right: 14px; z-index: 16;
+  position: absolute; top: calc(var(--safe-top) + 62px); right: 14px; z-index: 16;
   width: 236px; padding: 14px 16px 12px; border-radius: 24px;
   --glass-tint: rgba(22, 27, 38, 0.78);
   backdrop-filter: blur(24px) saturate(1.6);
@@ -581,11 +563,8 @@ li.on kbd { background: var(--ink); color: #fff; transform: scale(0.94); box-sha
 .screen[data-theme="day"] #fillRange::-webkit-slider-runnable-track { background: linear-gradient(90deg, #2f86c8 var(--p), rgba(20, 26, 40, 0.14) var(--p)); }
 
 /* Diagnostics: button left of the see-through toggle, panel over the road (non-modal) */
-.diag-toggle { right: 74px; }
-.diag-toggle svg { stroke-linecap: round; }
-.diag-toggle[aria-expanded="true"] { --glass-tint: rgba(90, 200, 250, 0.42); color: #fff; }
 .diag {
-  position: absolute; top: calc(var(--safe-top) + 106px); left: 14px; right: 14px; z-index: 15;
+  position: absolute; top: calc(var(--safe-top) + 62px); left: 14px; right: 14px; z-index: 15;
   max-height: 250px; display: flex; flex-direction: column;
   padding: 12px 12px 8px; border-radius: 24px;
   --glass-tint: rgba(22, 27, 38, 0.78);
@@ -653,3 +632,42 @@ html.app .cam,
 html.app .home { display: none; }
 html.app .screen { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
 html.app .card { bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+
+/* ---------- Settings (opened from the title pill) ---------- */
+/* An iOS grouped list over the whole screen, in the system's light or dark look. */
+.settings {
+  position: absolute; inset: 0; z-index: 18;
+  background: #000; color: #fff;
+  --set-card: #1c1c1e; --set-fg2: #8e8e93; --set-line: #38383a; --set-accent: #5ac8fa;
+  animation: sheet-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.settings[hidden] { display: none; }
+.screen:has(.settings:not([hidden])) .statusbar { color: var(--set-fg, #fff); }
+.screen[data-theme="day"]:has(.settings:not([hidden])) .statusbar { color: #000; }
+.screen[data-theme="day"] .settings { background: #f2f2f7; color: #000; --set-card: #fff; --set-fg2: #6c6c70; --set-line: #c6c6c8; --set-accent: #0a84ff; }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.settings-scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--safe-top) + 4px) 0 36px; }
+.set-back { display: block; margin: 0 0 0 10px; padding: 8px 8px; border: 0; background: none; color: var(--set-accent); font: 400 1rem/1 var(--font); cursor: pointer; }
+.settings h2 { margin: 2px 20px 4px; font: 700 1.9rem/1.1 var(--font); letter-spacing: -0.02em; }
+.settings h3 { margin: 20px 36px 7px; font: 400 0.76rem/1 var(--font); color: var(--set-fg2); text-transform: uppercase; letter-spacing: 0.02em; }
+.set-card { margin: 0 16px; border-radius: 12px; background: var(--set-card); overflow: hidden; }
+.set-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 10px 14px 10px 16px;
+  border: 0; background: none; color: inherit; text-align: left; font: inherit; position: relative;
+}
+.set-row + .set-row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 0.5px; background: var(--set-line); }
+button.set-row { cursor: pointer; }
+button.set-row:active { background: rgba(127, 127, 127, 0.18); }
+.set-texts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.set-texts b { font: 400 1rem/1.25 var(--font); }
+.set-texts small { font: 400 0.82rem/1.3 var(--font); color: var(--set-fg2); }
+.set-row.accent b { color: var(--set-accent); }
+.set-value { font: 400 1rem/1.25 var(--font); color: var(--set-fg2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.set-chev { font: 400 1.3rem/1 var(--font); color: var(--set-fg2); opacity: 0.7; font-style: normal; }
+.set-foot { margin: 7px 36px 0; font: 400 0.76rem/1.4 var(--font); color: var(--set-fg2); }
+.set-buttons { display: flex; gap: 10px; margin: 14px 16px 0; }
+.set-btn { flex: 1; min-height: 44px; border: 0; border-radius: 999px; background: var(--set-card); color: var(--set-accent); font: 600 0.94rem/1 var(--font); cursor: pointer; }
+.set-btn.danger { color: #ff453a; }
+.set-btn:active { transform: scale(0.97); }
+.set-log { margin: 0; padding: 12px 14px; font: 400 0.62rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .settings { animation: none; } }

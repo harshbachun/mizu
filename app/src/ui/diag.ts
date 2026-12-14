@@ -23,7 +23,6 @@ export class Diag {
   private hidden = false
   private statsAt = 0
 
-  private btn = document.getElementById('diagBtn') as HTMLButtonElement
   private panel = document.getElementById('diagPanel')!
   private list = document.getElementById('diagLog')!
   private statsEl = document.getElementById('diagStats')!
@@ -32,11 +31,12 @@ export class Diag {
 
   /** Set by main: the live numbers shown at the top of the panel. */
   stats: () => [string, string][] = () => []
+  /** Set by main: told about every entry (the drive recorder keeps them with the drive). */
+  onEntry: (line: string) => void = () => {}
   /** Set by main: told when the panel opens or closes. */
   onToggle: (open: boolean) => void = () => {}
 
   constructor() {
-    this.btn.addEventListener('click', () => this.toggle())
     document.getElementById('diagClose')!.addEventListener('click', () => this.toggle(false))
     document.getElementById('diagClear')!.addEventListener('click', () => {
       this.entries = []
@@ -57,6 +57,7 @@ export class Diag {
     const e = { t: performance.now(), kind, msg }
     this.entries.push(e)
     if (this.entries.length > CAP) this.entries.shift()
+    this.onEntry(`${clock(new Date())}  ${kind.padEnd(5)}  ${msg}`)
     if (!this.open) return
     const stick = this.list.scrollTop + this.list.clientHeight >= this.list.scrollHeight - 8
     this.list.append(this.row(e))
@@ -89,7 +90,6 @@ export class Diag {
     if (on === this.open) return
     this.open = on
     this.panel.hidden = !on
-    this.btn.setAttribute('aria-expanded', String(on))
     this.onToggle(on)
     if (on) {
       this.list.replaceChildren(...this.entries.map((e) => this.row(e)))
@@ -162,6 +162,11 @@ export class Diag {
     li.append(time, e.msg)
     return li
   }
+}
+
+/** Wall-clock time as HH:MM:SS, for saved drive logs. */
+export function clock(d: Date) {
+  return d.toTimeString().slice(0, 8)
 }
 
 /** Elapsed ms as m:ss.s */

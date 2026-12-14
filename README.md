@@ -7,19 +7,25 @@ Mizu is a driving-smoothness trainer based on the old street-racing trick of dri
 | Folder | What it is |
 |---|---|
 | [`app/`](app) | The web app (Vite + TypeScript, Canvas 2D). Runs in a browser with a demo car, and on Android through Capacitor (`app/android`, package `com.mizu.watercup`). |
-| [`native-android/`](native-android) | **Mizu Native 2.1.0**: the same app rewritten natively in Kotlin (package `com.mizu.nativeapp`). It installs alongside the Capacitor app. |
+| [`native-android/`](native-android) | **Mizu Native 2.2.0**: the same app rewritten natively in Kotlin, with drive history and background tracking (package `com.mizu.nativeapp`). It installs alongside the Capacitor app. |
 | [`releases/`](releases) | Ready-to-install APK of Mizu Native. |
 | [`docs/`](docs) | Design notes, the test log, and research (water engines, the water-cup technique, building for iPhone). |
 
 ## Install on Android
 
-Download [`releases/mizu-native-2.1.0.apk`](releases/mizu-native-2.1.0.apk) to the phone and open it. You'll need to allow installing apps from that source. Or install it from a computer:
+Download [`releases/mizu-native-2.2.0.apk`](releases/mizu-native-2.2.0.apk) to the phone and open it. You'll need to allow installing apps from that source. Or install it from a computer:
 
 ```
-adb install -r releases/mizu-native-2.1.0.apk
+adb install -r releases/mizu-native-2.2.0.apk
 ```
 
-Android 10 or later, with an accelerometer. Put the phone in a mount, screen towards you, and keep it still for a moment at launch. Mizu measures how the phone sits and treats that as level. Mizu measures it again by itself if the phone moves in the mount, at the next stop. Tap the cup to measure again by hand.
+Android 11 or later, with an accelerometer. Allow location (for speed) and notifications (for the tracking notice). Put the phone in a mount, portrait, screen towards you, and keep it still for a moment at launch. Mizu measures how the phone sits and treats that as level. Mizu measures it again by itself if the phone moves in the mount, at the next stop. Tap the cup to measure again by hand.
+
+**Using it:**
+- Tap **Mizu 水** at the top left for Settings: your drive history (distance, time, peak g, spills), each drive's log with Share and Save file (to Downloads/Mizu), background tracking, and the live log.
+- A drive starts above 10 km/h and ends after a minute stopped. Drives are saved on the phone, each with its own log.
+- Mizu keeps tracking with the app closed or the screen off, with a notification you can stop it from. It stops by itself after 10 minutes parked. Turn it off in Settings.
+- While you drive, the buttons dim and ignore taps; the speed and the cup stay.
 
 The APK is signed with a development key. Before publishing to a store, sign it with your own key (see [`native-android`](#native-android-app)).
 
@@ -62,11 +68,14 @@ keyPassword=...
 Without it, release builds are signed with the machine's debug key.
 
 **What's different from the web app:**
+- it keeps tracking in the background (a foreground service), and saves drives as files;
 - the accelerometer is read directly at 100 Hz;
 - haptics use Android's own slider and threshold effects;
 - the controller rumbles on a spill;
-- the whole app is one hardware-accelerated view, with physics at a fixed 120 Hz;
-- the APK is about 110 KB.
+- the simulation runs on its own thread at a fixed 120 Hz; the screen is one hardware-accelerated view that draws it;
+- the APK is about 160 KB.
+
+Testing on the emulator: its GPS can't be driven on recent images, so debug builds accept a fake speed: `adb shell am broadcast -a com.mizu.nativeapp.FAKE_SPEED --ef kmh 60` (−1 returns to GPS). Release builds don't have this.
 
 ## iPhone
 

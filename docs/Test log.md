@@ -489,3 +489,20 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
   - **Capacitor:** measured at 1.8 s, noise 0.02. 64 fps, motion at 60 Hz.
 - **Not tested yet:** a drive with the new code, a phone moved in a real mount, and the drive summary on the road.
 
+## Settings, drive history, background tracking, driving dim (both apps)
+14 Dec. Native 2.2.0 (versionCode 4), web to match.
+- **Asked for:** portrait only; the status pill gone; "Mizu 水" as a title pill that opens Settings; drive history in Settings with each drive's log; keep tracking in the background; dim the controls while driving.
+- **Native, on the emulator** (debug build, speed faked by broadcast):
+  - 60 km/h: "Driving: controls dimmed", "Drive started". Title pill and buttons at 35%; a tap on the title pill did nothing.
+  - Home, then screen off. "In the background: tracking continues". The `Mizu:tracking` wake lock was held. A slosh made with the fake accelerometer was caught with the screen off: 1 spill, 33 ml.
+  - Speed set to 0: "Stopped: controls back" after 5 s. The drive ended 60 s later, still with the screen off, and was saved (`files/drives/<id>.json` and `.log`).
+  - Settings listed it: "Today 12:29 · 0.7 km · 40 s · peak 0.71 g · 1 spill (33 ml)". Its page showed the summary and the log from before the drive. Save file wrote `Downloads/Mizu/mizu-drive-2026-12-14-1229.txt` (summary on top, 52 lines).
+  - A drive cut off by reinstalling the app showed as "unfinished", with its last 30 s save.
+  - The toggle off stopped the service; on started it again. The notification read "Watching the cup" with a Stop button; Stop ended the service, released the wake lock and stopped the engine.
+  - Day and night themes both checked.
+- **Bug found and fixed:** Settings crashed on open (it set the status-bar style before the window had a view).
+- **Lint** (now part of the check) found the app calling Android 11 APIs while claiming Android 10 support: it would have crashed at launch on Android 10. minSdk is now 30 (Android 11).
+- **A52:** 2.2.0 installed. The mount was measured at 2.1 s, and the tracking service ran as a foreground location service. Android asked for notification permission; that prompt is left for you.
+- **Web:** same title pill and Settings sheet. Drives are kept in localStorage (20, 1500 lines each), and preview drives with the keyboard car are recorded too, marked "preview". Dimming only applies with real sensors (`?sensors` or the Capacitor app), since the keyboard car cruises at 61 km/h. Checked in the preview with GPS faked from the console: dimmed at 60 km/h, back 5 s after stopping. 55 tests pass.
+- **Not tested yet:** a real drive with the screen off, the 10-minute parked auto-stop, and battery use over a long drive.
+

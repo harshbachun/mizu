@@ -24,24 +24,18 @@
             </div>
             <div class="island"></div>
             <div class="cam"></div>
-            <header class="topbar">
-              <div class="title">
-                <h1>Mizu</h1>
-                <p>水 · keep every drop</p>
-              </div>
-              <div class="pill glass" id="pill" data-state="steady" role="status" aria-live="polite"><i></i><span>Steady</span><div class="bar"><b id="calBar"></b></div></div>
-            </header>
+            <button class="title-pill glass control" id="titleBtn" type="button" aria-haspopup="dialog" aria-controls="settings" aria-label="Mizu settings">
+              <b>Mizu</b><span>水</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5l5.5 5.5-5.5 5.5"/></svg>
+              <i class="bar" aria-hidden="true"><b id="calBar"></b></i>
+            </button>
             <div class="speedo glass" id="speedo" role="img" aria-label="Speed 61 km/h">
               <svg viewBox="0 0 100 100" aria-hidden="true"><path class="track" d="M15.36 70A40 40 0 1 1 84.64 70"/><path class="ticks" d="M23.59 65.25L20.56 67M19.96 44.7L16.52 44.1M30.39 26.64L28.15 23.95M50 19.5L50 16M69.61 26.64L71.85 23.95M80.04 44.7L83.48 44.1M76.41 65.25L79.44 67"/><path class="fill" id="speedArc" d="M15.36 70A40 40 0 1 1 84.64 70" pathLength="100" stroke-dasharray="0 100"/></svg>
               <b id="speed">61</b><small>km/h</small>
             </div>
-            <button class="view-toggle glass" id="clearBtn" aria-pressed="false" aria-label="See-through cup" title="See-through cup (V)">
+            <button class="view-toggle glass control" id="clearBtn" aria-pressed="false" aria-label="See-through cup" title="See-through cup (V)">
               <svg viewBox="0 0 24 24"><path d="M5 5h14l-1.6 15H6.6z"/><path class="fill" d="M6.1 11.5h11.8l-.9 8.5H7z"/></svg>
             </button>
-            <button class="view-toggle diag-toggle glass" id="diagBtn" aria-expanded="false" aria-controls="diagPanel" aria-label="Diagnostics log" title="Diagnostics log (L)">
-              <svg viewBox="0 0 24 24"><path d="M5 6.5h14M5 10.5h14M5 14.5h9M5 18.5h6"/></svg>
-            </button>
-            <button class="view-toggle fill-toggle glass" id="fillBtn" aria-expanded="false" aria-controls="fillPanel" aria-label="Water in the cup" title="Water in the cup">
+            <button class="view-toggle fill-toggle glass control" id="fillBtn" aria-expanded="false" aria-controls="fillPanel" aria-label="Water in the cup" title="Water in the cup">
               <svg viewBox="0 0 24 24"><path d="M12 3.5c3.4 4.3 5.6 7.6 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-2.8 2.2-6.1 5.6-10.4z"/><path class="fill" d="M6.6 13.2h10.8a5.6 5.6 0 0 1-10.8 0z"/></svg>
             </button>
             <section class="fill-panel glass" id="fillPanel" hidden aria-label="Water in the cup">
@@ -60,6 +54,9 @@
               <dl class="diag-stats" id="diagStats"></dl>
               <ol class="diag-log" id="diagLog"></ol>
             </section>
+            <section class="settings" id="settings" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+              <div class="settings-scroll" id="settingsBody"></div>
+            </section>
             <footer class="card glass">
               <canvas id="gmeter"></canvas>
               <div class="card-right">
@@ -67,7 +64,7 @@
                   <span class="label">Water</span>
                   <span class="value"><b id="water">100</b><small>%</small></span>
                 </div>
-                <button class="refill glass" id="refill" aria-label="Refill the cup" tabindex="-1">
+                <button class="refill glass control" id="refill" aria-label="Refill the cup" tabindex="-1">
                   <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
                 </button>
               </div>
@@ -83,9 +80,7 @@
           <button type="button" role="radio" data-device="iphone" aria-checked="true">iPhone</button>
           <button type="button" role="radio" data-device="android" aria-checked="false">Android</button>
         </div>
-        <p class="eyebrow">Mizu · prototype 0.1</p>
-        <h2>Drive smoothly.</h2>
-        <p class="lede">The cup reacts to every force on the car. Hold keys to drive; tap R or F for the road.</p>
+        <p class="eyebrow">Mizu</p>
         <ul>
           <li data-action="throttle"><span class="keys"><kbd>W</kbd><kbd>↑</kbd></span>Accelerate</li>
           <li data-action="brake"><span class="keys"><kbd>S</kbd><kbd>↓</kbd></span>Brake</li>
@@ -95,7 +90,7 @@
           <li data-action="dip"><span class="keys"><kbd>F</kbd></span>Dip · drop</li>
           <li data-action="reset"><span class="keys"><kbd class="wide">Space</kbd></span>Reset</li>
           <li data-toggle="clear" id="clearLegend"><span class="keys"><kbd>V</kbd></span>See-through cup</li>
-          <li data-toggle="diag" id="diagLegend"><span class="keys"><kbd>L</kbd></span>Diagnostics log</li>
+          <li data-toggle="diag" id="diagLegend"><span class="keys"><kbd>L</kbd></span>Live log</li>
         </ul>
         <div class="pad-card" id="padCard">
           <div class="pad-head"><span class="pad-dot"></span><span id="padStatus">No controller</span></div>
@@ -109,7 +104,6 @@
             <dt><img src="/xbox/menu.svg" alt="Menu" title="Menu"><img src="/xbox/y.svg" alt="Y" title="Y"></dt><dd>Reset</dd>
           </dl>
         </div>
-        <p class="hint">Keys can also be clicked. Tap the cup to calibrate.</p>
       </aside>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -2,44 +2,58 @@ package com.mizu.nativeapp
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import com.mizu.nativeapp.ui.Diag
+import com.mizu.nativeapp.engine.Engine
 
 /**
- * Mizu Native: full screen, portrait, screen kept on. Asks for location (GPS
- * speed) once; the accelerometer needs no permission. A game controller's
- * Y or Menu button refills the cup; its A and B answer dialogs, as Android
- * maps them to confirm and back.
+ * Mizu Native: full screen, portrait only (phone mounts are portrait), screen
+ * kept on. Asks once for location (GPS speed) and notifications (the
+ * background tracking notice); the accelerometer needs no permission. The
+ * simulation lives in [Engine]; with background tracking on, [DriveService]
+ * keeps it going when this screen closes. A game controller's Y or Menu
+ * button refills the cup and X asks to calibrate.
  */
 class MainActivity : Activity() {
     private lateinit var view: MizuView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Engine.init(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setDecorFitsSystemWindows(false)
         view = MizuView(this)
         setContentView(view)
         hideSystemBars()
-        view.logStart()
-        if (hasLocation()) view.gps.start(true)
-        else requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
+        view.logScreen()
+        val want = buildList {
+            if (!Engine.hasLocation(this@MainActivity)) {
+                add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+                !Engine.prefs.getBoolean("askedNotifications", false)) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (want.isNotEmpty()) {
+            Engine.prefs.edit().putBoolean("askedNotifications", true).apply()
+            requestPermissions(want.toTypedArray(), REQ_PERMISSIONS)
+        }
     }
-
-    private fun hasLocation() =
-        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_LOCATION) view.gps.start(hasLocation())
+        if (requestCode != REQ_PERMISSIONS) return
+        Engine.locationChanged()
+        DriveService.startIfWanted(this)
     }
+
+    fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
     fun hideSystemBars() {
         window.insetsController?.let {
@@ -53,15 +67,25 @@ class MainActivity : Activity() {
         if (hasFocus) hideSystemBars()
     }
 
+    override fun onStart() {
+        super.onStart()
+        Engine.uiStarted()
+    }
+
     override fun onResume() {
         super.onResume()
         view.resume()
-        if (hasLocation() && view.gps.status == com.mizu.nativeapp.sensors.GpsSpeed.Status.OFF) view.gps.start(true)
+        DriveService.startIfWanted(this)
     }
 
     override fun onPause() {
         view.pause()
         super.onPause()
+    }
+
+    override fun onStop() {
+        Engine.uiStopped(tracking = DriveService.running)
+        super.onStop()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -82,7 +106,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val REQ_LOCATION = 1
-        @Suppress("unused") private val TAG = Diag.TAG
+        private const val REQ_PERMISSIONS = 1
     }
 }

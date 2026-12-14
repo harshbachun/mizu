@@ -55,34 +55,48 @@ The APK lands in `app/android/app/build/outputs/apk/debug/app-debug.apk`. To ins
 - **Capacitor config (`app/capacitor.config.json`):** `SystemBars.hidden` is on. Without it, Capacitor's own SystemBars plugin shows the bars again as the app starts.
 - **Still the Capacitor defaults:** the app icon and the name "Mizu".
 
-## Native Android app (v2.1.0)
+## Native Android app (v2.2.0)
 A second Android app, written natively in Kotlin, separate from the Capacitor one. The project is in `native-android/`; the package is `com.mizu.nativeapp` and the home-screen name is "Mizu Native". It installs next to the Capacitor app (`com.mizu.watercup`), which is unchanged.
 
-- **Same behaviour as the web app in sensor mode:** the same water model, calibration, drops, scene, cup, HUD, volume slider (50–310 ml, 250 ml default), see-through cup, diagnostics panel and calibrate dialog. The physics files are line-for-line ports of `app/src/sim`, `input/motion.ts` and `vehicle/sensorCar.ts`.
+- **Same behaviour as the web app in sensor mode:** the same water model, calibration, drops, scene, cup, HUD, volume slider (50–310 ml, 250 ml default), see-through cup and calibrate dialog. The physics files are line-for-line ports of `app/src/sim`, `input/motion.ts` and `vehicle/sensorCar.ts`.
 - **Why native:**
   - the accelerometer is read directly at 100 per second, rather than about 60 through the WebView;
   - haptics use Android's own effects: segment ticks on the slider, threshold ticks at the ends, a heavy click on a spill;
   - controller rumble works through the controller's own motor;
   - the APK is 113 KB, against several MB for the WebView app.
+- **Portrait only**, Android 11 and up (minSdk 30: it used Android 11 calls, so on Android 10 it would have crashed at launch).
+- **Screen:** a "Mizu 水 ›" title pill at the top left, on the same row as the water and see-through buttons; the speed gauge under it. No status pill (calibration shows as a thin blue line in the title pill).
+- **Settings** (tap the title pill):
+  - **Drive history:** every drive, newest first, with distance, time, peak g and spills. A drive opens to its summary and its own log, with Share, Save file (to Downloads/Mizu) and Delete. A drive in progress shows at the top, live.
+  - **Keep tracking in the background** (on by default).
+  - **Live log:** everything since Mizu started, with live readings (what the old log panel showed).
+  - About: the version.
+- **Drives are saved** in the app's private storage, `files/drives/<id>.json` (summary) and `<id>.log` (log). Each log starts a minute before the drive. A drive in progress is saved every 30 s; if the app is killed it shows as "unfinished" with everything up to then. The newest 200 are kept.
+- **Background tracking:** a foreground service (`DriveService`, type location) keeps sensors and GPS running with the app closed or the screen off. It shows a "Watching the cup" / "Drive in progress" notification with a Stop button, holds a partial wake lock (renewed every 5 s), and stops by itself after 10 minutes parked with Mizu closed. It starts when Mizu opens, if location is allowed.
+- **While driving** (GPS above 10 km/h; back after 5 s below 3 km/h): the title pill, buttons and refill dim to 35% and ignore taps; an open water panel or calibrate question closes. The speed gauge, cup and card stay. Spill and calibration buzzes only happen with Mizu on screen.
 - **How it runs:**
-  - one custom `View` draws everything on the hardware canvas: the scene in 393-wide points, the HUD in dp;
-  - physics runs at a fixed 120 Hz from the display's frame callback;
+  - the simulation is `engine/Engine.kt`, on its own thread at a fixed 120 Hz, apart from any screen, so it keeps going in the background;
+  - one custom `View` draws it on the hardware canvas, once per display frame: the scene in 393-wide points, the HUD in dp;
   - the water surface is one `drawVertices` call a frame.
 - **Code** (`app/src/main/kotlin/com/mizu/nativeapp/`):
   - `sim/`: water, calibration, drops;
   - `sensors/`: accelerometer filter, GPS, sensor car;
   - `render/`: scene, cup;
-  - `ui/`: HUD, diagnostics;
-  - `MizuView.kt`: loop, touch, haptics;
-  - `MainActivity.kt`: full screen, permissions, controller keys.
+  - `engine/`: the simulation thread and the drive recorder;
+  - `ui/`: HUD, log, the settings-page builder;
+  - `MizuView.kt`: drawing, touch, haptics;
+  - `MainActivity.kt`: full screen, permissions, controller keys;
+  - `SettingsActivity.kt`, `DriveActivity.kt`: Settings, a drive's page, the live log;
+  - `DriveService.kt`: background tracking.
 - **Controller:** A/B answer dialogs, Y or Menu refills, X asks to calibrate. Rumble on a spill and on calibration.
-- **Log:** the diagnostics entries also go to Logcat with the tag `Mizu` (`adb logcat -s Mizu`).
-- **Tests:** 13 JVM unit tests in `app/src/test`. They check:
+- **Log:** in Settings (each drive, and the live log), and in Logcat with the tag `Mizu` (`adb logcat -s Mizu`).
+- **Tests:** 19 JVM unit tests in `app/src/test`. They check:
   - slosh frequency and damping;
   - that a hard stop spills and the drops account for the loss;
   - the ml ↔ depth maths;
   - the mount frame and the motion filter;
-  - the sensor car's speed and mount check.
+  - the sensor car's speed and mount check;
+  - the mount watch and the drive summary.
 
 Build and test (from `native-android/`):
 ```powershell
@@ -92,7 +106,7 @@ $env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"; $env:ANDROID_HOME=
   - To sign with your own key, put a `keystore.properties` file next to `settings.gradle.kts` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. It is gitignored.
 - **Testing without a phone:** the Android emulator works (`Medium_Phone_API_37.0`).
   - Fake the accelerometer with `adb emu sensor set acceleration 0:8.5:4.9`, i.e. the phone in a mount leaning back 30°. Add z for braking, e.g. `0:8.5:14` is a hard stop.
-  - Fake GPS with `adb emu geo nmea '$GPRMC,...'`.
+  - Fake GPS: the API 37 image ignores `adb emu geo` fixes. Debug builds take `adb shell am broadcast -a com.mizu.nativeapp.FAKE_SPEED --ef kmh 60` (−1 = real GPS again). Release builds don't have this.
 - iPhone: research only, in [[Research/iPhone build]].
 
 ## Controls
@@ -105,29 +119,25 @@ $env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"; $env:ANDROID_HOME=
 | F | B / LB | Dip (light, then bottoming out) |
 | Space | Menu / Y | Reset |
 | M | none | Switch the water model (v1 ↔ v2) |
-| V | none | See-through cup (also the cup button under the status pill) |
-| L | none | Diagnostics log (also the lines button left of the cup button; Esc closes) |
+| V | none | See-through cup (also the cup button, top right) |
+| L | none | Live log (also in Settings; Esc closes) |
 | Tap the cup | none | Calibrate. A confirmation dialog appears; A confirms and B cancels. |
 
 The controller rumbles when water spills. The legend beside the phone is clickable. The legend's controller card always shows the mapping, with Xbox button icons from the community "Xbox Buttons in Components" kit. The icons sit straight on the card with a hairline outline, because their pale bodies are drawn for dark backgrounds. An Xbox controller has been used in a real session; see [[Test log#First real session with a controller]].
 
 ## Features
 - **Light/dark** follow the system setting. Text sizes follow Dynamic Type. Reduced motion, reduced transparency and increased contrast are respected.
-- **Status pill:**
-  - **Steady**;
-  - **Sloshing**: water within 0.75 cm of the rim;
-  - **Floating**: the water feels under 0.55 g, over a crest;
-  - **Spilling**: until 0.9 s after the last drop;
-  - **Calibrating** and **Calibrated**.
-
-  Spilling and calibration show at once. Otherwise the pill changes once its label has been wrong for 220 ms, so it doesn't flicker.
-- **Speed gauge** at the top left, under the title, mirroring the buttons on the right. It's a round glass dial with a 240° arc from 0 to 180 km/h (the car's top speed, 50 m/s), ticks every 30 km/h and the number in the middle. From 110 km/h (`SPEEDO_RED` in `ui/hud.ts`) the dial glows red: red arc, red-tinted glass and a red halo, fading in and out over 0.3 s. The bottom card now holds only the g-meter, water % and refill. The car starts at about 61 km/h; full braking takes off roughly 15 km/h per second.
+- **Title pill** "Mizu 水 ›" at the top left, on the same row as the water and see-through buttons (14 Dec: it replaced the big title and the status pill). It opens **Settings**: drive history (each drive opens to its summary and log, with Copy, Download and Delete), tracking, the live log and the version. Calibration shows as a thin blue line along the bottom of the pill.
+- **Water state** (for the log and drive stats, no longer shown as a pill): Steady; Sloshing, water within 0.75 cm of the rim; Floating, under 0.55 g over a crest; Spilling, until 0.9 s after the last drop; Calibrating and Calibrated. Spilling and calibration count at once; otherwise a state must hold 220 ms.
+- **While driving** (real sensors only; above 10 km/h, back after 5 s below 3 km/h): the title pill, buttons and refill dim to 35% and ignore taps, and an open water panel or dialog closes. The keyboard car cruises at 61 km/h, so the preview leaves the controls on.
+- **Drive history:** drives are kept in localStorage (`mizu.drives`, the newest 20, 1500 log lines each), preview drives included and marked "preview". The native app keeps them as files; see [[#Native Android app (v2.2.0)]].
+- **Speed gauge** at the top left, under the title pill. It's a round glass dial with a 240° arc from 0 to 180 km/h (the car's top speed, 50 m/s), ticks every 30 km/h and the number in the middle. From 110 km/h (`SPEEDO_RED` in `ui/hud.ts`) the dial glows red: red arc, red-tinted glass and a red halo, fading in and out over 0.3 s. The bottom card now holds only the g-meter, water % and refill. The car starts at about 61 km/h; full braking takes off roughly 15 km/h per second.
 - **See-through cup:** clear plastic walls show the whole water column, and the console goes semi-transparent so you can see down to the cup floor. The setting is remembered.
-- **Diagnostics log:** a panel over the road that leaves the cup visible, and you can keep driving with it open.
+- **Live log** (Settings → Live log, or L): a panel over the road that leaves the cup visible, and you can keep driving with it open.
   - **Live stats:** fps, mean/p95/worst frame time, physics time, model, water %, rim margin, effective g, drops, speed, calibration, controller and canvas size.
   - **The log:** status changes, each spill (speed at start, water lost), refill and reset, see-through, model switch, calibration, controller connect and disconnect, canvas resizes, frames over 40 ms (at most one line per 2 s), page hidden or shown, and uncaught errors.
   - **Copy** puts the stats and log on the clipboard as plain text. The last 400 entries are kept, and logging continues while the panel is closed.
-  - **Reading it:** times are minutes:seconds since the page loaded. A spill entry lasts exactly as long as the pill shows Spilling (until 0.9 s after the last drop, plus the pill's 220 ms settle), so one slosh is one entry. Losses show as % and ml (a full cup is about 265 ml); tiny ones read like `lost 0.03% (0.1 ml)`. *info* lines are dimmed, *warn* (spills, slow frames) is yellow, *error* is red. Paste a copied log into a note or a chat to report a problem.
+  - **Reading it:** times are minutes:seconds since the page loaded. A spill entry lasts as long as the state is Spilling (until 0.9 s after the last drop, plus the 220 ms settle), so one slosh is one entry. Losses show as % and ml (a full cup is about 265 ml); tiny ones read like `lost 0.03% (0.1 ml)`. *info* lines are dimmed, *warn* (spills, slow frames) is yellow, *error* is red. Paste a copied log into a note or a chat to report a problem.
 - **Refill** button appears once any water is lost. It only refills the cup; Space also resets the car.
 - **Preview device:** an iPhone / Android switch above the legend (outside the phone) swaps the frame. The choice is remembered (`mizu.device` in localStorage) and logged in diagnostics. It's a preview only; separate iPhone and Android apps come later.
   - **iPhone 16:** screen 393×852, Dynamic Island, iOS status bar.
@@ -149,7 +159,7 @@ The controller rumbles when water spills. The legend beside the phone is clickab
   - About 0.07 ms per physics step (0.10 ms in a violent slosh). Substeps follow the deepest water present, so calm water costs less.
 - `sim/springSurface.ts` (v1): a damped spring for the tilt plus a separate wave heightfield. Kept for comparison.
 - `sim/particles.ts`: drops thrown over the rim, drips and console splashes. `sim/calibration.ts`: the calibration offset.
-- `render/`: the cup, water and scenery. Canvases draw at the screen's real resolution: devicePixelRatio × the phone frame's scale (`pixels.ts`), so on a 1.5× screen with the frame at full size the scene is 590×1278. The water surface is painted in depth bands, one fill per colour, and drops are pre-rendered sprites (see [[Test log]] for why) (`theme.ts` has the day/night palettes). `ui/`: the status pill, g-meter, water %, the iOS-style alert (`alert.ts`), the cup tap (`cupTap.ts`) and the diagnostics log (`diag.ts`; `main.ts` decides what gets logged).
+- `render/`: the cup, water and scenery. Canvases draw at the screen's real resolution: devicePixelRatio × the phone frame's scale (`pixels.ts`), so on a 1.5× screen with the frame at full size the scene is 590×1278. The water surface is painted in depth bands, one fill per colour, and drops are pre-rendered sprites (see [[Test log]] for why) (`theme.ts` has the day/night palettes). `ui/`: the title pill, g-meter, water %, Settings and the drive recorder (`settings.ts`), the iOS-style alert (`alert.ts`), the cup tap (`cupTap.ts`) and the diagnostics log (`diag.ts`; `main.ts` decides what gets logged).
 - Xbox button icons: `app/public/xbox/` (a, b, y, lt, rt, lb, rb, ls, dpad, menu), cut from the kit's component sheets with each icon's own clip paths. X, R stick, View and the direction variants weren't needed and weren't extracted.
 - Phone frames are in `app/public/`, drawn @3x: `iphone-16-frame.svg` (screen 3 × 393×852) and `android-compact-frame.svg` (screen 3 × 412×917; its screen and camera hole are transparent, so the punch-hole camera is CSS). `main.ts` lists both in `DEVICES`; each device's screen position, corner and status-bar height are CSS variables on `.device` in `style.css`. `scenery.ts` holds the scene height (`H`), which `Renderer.setScreen` sets.
 

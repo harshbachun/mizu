@@ -19,10 +19,11 @@ android {
     defaultConfig {
         // Its own id, so it installs next to the web-wrapper app (com.mizu.watercup)
         applicationId = "com.mizu.nativeapp"
-        minSdk = 29
+        // Android 11+: the full-screen and inset APIs the app uses arrived in 11 (on 10 it crashed at launch)
+        minSdk = 30
         targetSdk = 37
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 4
+        versionName = "2.2.0"
     }
 
     signingConfigs {

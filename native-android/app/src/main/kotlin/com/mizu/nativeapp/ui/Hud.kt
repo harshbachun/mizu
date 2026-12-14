@@ -14,7 +14,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import com.mizu.nativeapp.render.Theme
 import com.mizu.nativeapp.render.withAlpha
-import com.mizu.nativeapp.sim.Calibration
 import com.mizu.nativeapp.sim.Forces
 import com.mizu.nativeapp.sim.Particles
 import com.mizu.nativeapp.sim.ShallowWater
@@ -27,8 +26,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** The pill shows Spilling until this long (s) after the last drop leaves; the log uses the same window. */
-const val SPILL_HOLD = 0.9
 /** Full scale of the speed gauge, km/h. */
 private const val SPEEDO_MAX = 180
 /** From this speed (km/h) the gauge glows red. */
@@ -37,15 +34,13 @@ private const val RED = 0xFFFF3B30.toInt()
 
 /**
  * The interface around the cup, drawn on the same canvas as the scene, in dp:
- * title, status pill, speed gauge, the three round buttons (water, log,
- * see-through), the bottom card with the g-meter and water left, and the two
- * panels the buttons open. Same layout and numbers as the web app's HUD.
+ * the title pill (opens Settings), the speed gauge, the two round buttons
+ * (water, see-through), the bottom card with the g-meter and water left, and
+ * the water panel. While driving, the controls dim and ignore taps, so nothing
+ * on screen asks for the driver's attention. Same layout as the web app's HUD.
  */
 class Hud(private val density: Float) {
-    enum class State(val label: String) {
-        STEADY("Steady"), SLOSH("Sloshing"), SPILL("Spilling"), FLOAT("Floating"), CALIBRATE("Calibrating"), CALIBRATED("Calibrated")
-    }
-    enum class Target { FILL_BTN, DIAG_BTN, CLEAR_BTN, REFILL, FILL_PANEL, SLIDER, DIAG_PANEL, DIAG_COPY, DIAG_CLEAR, DIAG_CLOSE }
+    enum class Target { TITLE, FILL_BTN, CLEAR_BTN, REFILL, FILL_PANEL, SLIDER }
 
     // Layout, dp
     var w = 393f; private set
@@ -54,12 +49,11 @@ class Hud(private val density: Float) {
     private var safeBottom = 0f
 
     var theme = Theme.NIGHT
-    var state = State.STEADY; private set
-    /** Told whenever the status pill changes. */
-    var onState: (State) -> Unit = {}
-    private var differsSince = 0.0
-    private var labelSince = 0.0
     private var clock = 0.0
+    /** The car is moving: controls dim and ignore taps. */
+    var driving = false
+    /** 0 = controls fully shown, 1 = fully dimmed. */
+    private var dim = 0f
 
     private var waterValue = 100.0
     private var waterVel = 0.0
@@ -67,12 +61,12 @@ class Hud(private val density: Float) {
     private var refillAnim = 0f
     var fillOpen = false
     private var fillAnim = 0f
-    var diagOpen = false
     var clearOn = false
     var pressed: Target? = null
     private var kmh = -2
     private var vignette = 0f
-    private var calProgress = 0f
+    /** Calibration progress 0..1, or −1 when not calibrating. */
+    private var calProgress = -1f
 
     // g-meter trail
     private val trailX = FloatArray(18)
@@ -80,11 +74,10 @@ class Hud(private val density: Float) {
     private var trailHead = 0
 
     // Hit areas, dp
-    val pill = RectF(); val speedo = RectF()
-    val fillBtn = RectF(); val diagBtn = RectF(); val clearBtn = RectF()
+    val title = RectF(); val speedo = RectF()
+    val fillBtn = RectF(); val clearBtn = RectF()
     val card = RectF(); val refill = RectF()
     val fillPanel = RectF(); val slider = RectF()
-    val diagPanel = RectF(); val diagCopy = RectF(); val diagClear = RectF(); val diagClose = RectF()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -96,7 +89,6 @@ class Hud(private val density: Float) {
     private val semibold = Typeface.create(Typeface.DEFAULT, 600, false)
     private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
     private val medium = Typeface.create(Typeface.DEFAULT, 500, false)
-    private val mono = Typeface.MONOSPACE
     private val border = LinearGradient(0f, 0f, 1f, 1f,
         intArrayOf(0x99FFFFFF.toInt(), 0x1AFFFFFF, 0x0AFFFFFF, 0x52FFFFFF), floatArrayOf(0f, 0.35f, 0.65f, 1f), Shader.TileMode.CLAMP)
     private val m = Matrix()
@@ -108,38 +100,33 @@ class Hud(private val density: Float) {
         w = widthDp; h = heightDp
         safeTop = max(topInset, 30f)
         safeBottom = bottomInset
-        speedo.set(22f, safeTop + 68, 22f + 88, safeTop + 68 + 88)
-        val by = safeTop + 54
+        // One row at the top: the title pill at the left, the round buttons at the right
+        val by = safeTop + 10
+        text.typeface = semibold; text.textSize = 17f; text.letterSpacing = -0.01f
+        val tw = text.measureText("Mizu")
+        text.typeface = medium; text.textSize = 15f; text.letterSpacing = 0f
+        title.set(22f, by, 22f + 18 + tw + 7 + text.measureText("水") + 8 + 7 + 16, by + 44)
         clearBtn.set(w - 22 - 44, by, w - 22, by + 44)
-        diagBtn.set(w - 74 - 44, by, w - 74, by + 44)
-        fillBtn.set(w - 126 - 44, by, w - 126, by + 44)
+        fillBtn.set(w - 74 - 44, by, w - 74, by + 44)
+        speedo.set(22f, by + 44 + 14, 22f + 88, by + 44 + 14 + 88)
         card.set(16f, h - safeBottom - 16 - 80, w - 16, h - safeBottom - 16)
         refill.set(card.right - 12 - 44, card.centerY() - 22, card.right - 12, card.centerY() + 22)
-        fillPanel.set(w - 14 - 236, safeTop + 106, w - 14, safeTop + 106 + 128)
+        fillPanel.set(w - 14 - 236, by + 44 + 8, w - 14, by + 44 + 8 + 128)
         slider.set(fillPanel.left + 16, fillPanel.top + 44, fillPanel.right - 16, fillPanel.top + 72)
-        diagPanel.set(14f, safeTop + 106, w - 14, min(safeTop + 106 + 330, card.top - 12))
-        val bt = diagPanel.top + 12
-        diagClose.set(diagPanel.right - 12 - 30, bt, diagPanel.right - 12, bt + 30)
-        diagClear.set(diagClose.left - 6 - 54, bt, diagClose.left - 6, bt + 30)
-        diagCopy.set(diagClear.left - 6 - 54, bt, diagClear.left - 6, bt + 30)
         vignetteShader = RadialGradient(w / 2, h * 0.55f, max(w * 0.6f, h * 0.4f) * 1.25f,
             intArrayOf(0, 0, 0x8CE0603F.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
     }
 
     /** Which control is at (x, y), dp, or null. */
     fun hit(x: Float, y: Float): Target? {
+        // While driving, the controls don't respond (they're dimmed)
+        if (driving) return null
         if (fillOpen && fillPanel.contains(x, y)) {
             val hs = RectF(slider).apply { inset(-4f, -10f) }
             return if (hs.contains(x, y)) Target.SLIDER else Target.FILL_PANEL
         }
-        if (diagOpen && diagPanel.contains(x, y)) return when {
-            diagCopy.contains(x, y) -> Target.DIAG_COPY
-            diagClear.contains(x, y) -> Target.DIAG_CLEAR
-            diagClose.contains(x, y) -> Target.DIAG_CLOSE
-            else -> Target.DIAG_PANEL
-        }
+        if (RectF(title).apply { inset(-4f, -6f) }.contains(x, y)) return Target.TITLE
         if (inCircle(fillBtn, x, y)) return Target.FILL_BTN
-        if (inCircle(diagBtn, x, y)) return Target.DIAG_BTN
         if (inCircle(clearBtn, x, y)) return Target.CLEAR_BTN
         if (refillShown && inCircle(refill, x, y)) return Target.REFILL
         return null
@@ -152,33 +139,13 @@ class Hud(private val density: Float) {
 
     // ------------------------------------------------------------------ state
 
-    /** Once a frame. `dt` in s; `speed` in m/s (NaN when unknown). Returns true when Spilling starts. */
-    fun update(dt: Double, f: Forces, water: ShallowWater, particles: Particles, cal: Calibration, speed: Double, reduceMotion: Boolean): Boolean {
+    /** Once a frame. `dt` in s; `speed` in m/s (NaN when unknown); `calibrating` 0..1 or −1. */
+    fun update(dt: Double, f: Forces, water: ShallowWater, particles: Particles, calibrating: Float, speed: Double, reduceMotion: Boolean) {
         clock += dt
         kmh = if (speed.isFinite()) (speed * 3.6).roundToInt() else -2
-        calProgress = cal.progress.toFloat()
-
-        var s = when {
-            cal.phase == Calibration.Phase.SAMPLING -> State.CALIBRATE
-            cal.phase == Calibration.Phase.DONE -> State.CALIBRATED
-            particles.sinceSpill < SPILL_HOLD -> State.SPILL
-            water.gEff < 0.55 -> State.FLOAT
-            water.margin < 0.75 -> State.SLOSH
-            else -> State.STEADY
-        }
-        // Hysteresis: the label changes once the shown state has been wrong for 220 ms,
-        // then shows whatever is true now. Spilling and calibration show at once.
-        if (s == state) differsSince = clock
-        val instant = s == State.SPILL || s == State.CALIBRATE || s == State.CALIBRATED
-        if (!instant && clock - differsSince < 0.22) s = state
-        var spillStarted = false
-        if (s != state) {
-            spillStarted = s == State.SPILL
-            state = s
-            differsSince = clock
-            labelSince = clock
-            onState(s)
-        }
+        calProgress = calibrating
+        if (driving) fillOpen = false
+        dim = if (reduceMotion) (if (driving) 1f else 0f) else approach(dim, if (driving) 1f else 0f, dt, 0.35)
 
         // Spring the readout towards the real value instead of jumping
         val target = water.fraction() * 100
@@ -198,7 +165,6 @@ class Hud(private val density: Float) {
         trailHead = (trailHead + 1) % trailX.size
         trailX[trailHead] = px
         trailY[trailHead] = py
-        return spillStarted
     }
 
     private fun approach(v: Float, to: Float, dt: Double, time: Double): Float {
@@ -270,7 +236,7 @@ class Hud(private val density: Float) {
         if (pressed == t) c.scale(0.92f, 0.92f, b.centerX(), b.centerY())
     }
 
-    fun draw(c: Canvas, f: Forces, water: ShallowWater, fillMl: Int, fillCaption: String, fillPos: (Int) -> Float, diag: Diag, stats: List<Pair<String, String>>) {
+    fun draw(c: Canvas, f: Forces, water: ShallowWater, fillMl: Int, fillCaption: String, fillPos: (Int) -> Float) {
         val t = theme
         // Spill vignette
         if (vignette > 0.01f) {
@@ -281,64 +247,48 @@ class Hud(private val density: Float) {
             fill.alpha = 255
         }
 
-        // Title
-        text.typeface = bold; text.textSize = 30f; text.color = t.fg; text.textAlign = Paint.Align.LEFT
-        text.letterSpacing = -0.02f
-        c.drawText("Mizu", 22f, safeTop + 10 + 27, text)
-        text.typeface = medium; text.textSize = 13f; text.color = t.fg2; text.letterSpacing = 0.01f
-        c.drawText("水 · keep every drop", 22f, safeTop + 10 + 32 + 16, text)
-        text.letterSpacing = 0f
-
-        drawPill(c)
-        drawSpeedo(c)
+        // Controls: dimmed to 35% while driving
+        val a = (255 * (1 - 0.65f * dim)).toInt()
+        if (a < 255) c.saveLayerAlpha(0f, title.top - 20, w, title.bottom + 24, a)
+        drawTitle(c)
         drawButton(c, Target.FILL_BTN, fillBtn, fillOpen) { drawDropIcon(c, it, fillOpen) }
-        drawButton(c, Target.DIAG_BTN, diagBtn, diagOpen) { drawLinesIcon(c, it) }
         drawButton(c, Target.CLEAR_BTN, clearBtn, clearOn) { drawCupIcon(c, it, clearOn) }
-        drawCard(c, f)
+        if (a < 255) c.restore()
+        drawSpeedo(c)
+        drawCard(c, f, a)
         if (fillAnim > 0f) drawFillPanel(c, fillMl, fillCaption, fillPos)
-        if (diagOpen) drawDiag(c, diag, stats)
     }
 
-    private fun drawPill(c: Canvas) {
+    /** The title as an iOS-style glass capsule: "Mizu 水 ›". Opens Settings. */
+    private fun drawTitle(c: Canvas) {
         val t = theme
-        text.typeface = semibold; text.textSize = 13f
-        val label = state.label
-        val tw = text.measureText(label)
-        val pw = max(108f, 11 + 7 + 7 + tw + 13)
-        pill.set(w - 22 - pw, safeTop + 14, w - 22, safeTop + 44)
-        val spill = state == State.SPILL
-        val tint = when {
-            spill -> if (t.night) 0x61E0603F else 0x80E0603F.toInt()
-            else -> t.glassTint
-        }
-        glass(c, pill, 15f, tint)
-        val dot = when (state) {
-            State.SLOSH -> 0xFFF2B75B.toInt()
-            State.SPILL -> 0xFFFF8A6A.toInt()
-            State.FLOAT -> if (t.night) Color.WHITE else t.fg
-            State.CALIBRATE -> 0xFF0A84FF.toInt()
-            State.CALIBRATED -> 0xFF30D158.toInt()
-            State.STEADY -> t.accent
-        }
-        val x0 = pill.centerX() - (7 + 7 + tw) / 2
-        var a = 1.0
-        if (state == State.CALIBRATE) a = 0.35 + 0.65 * (0.5 + 0.5 * sin(clock * PI / 0.8))
-        if (t.night) {
-            softDot(c, x0 + 3.5f, pill.centerY(), 8f, dot.withAlpha(0.7 * a))
-        }
-        fill.color = dot.withAlpha(a)
-        c.drawCircle(x0 + 3.5f, pill.centerY(), 3.5f, fill)
-        // New label arrives as a material: fades and rises in over 240 ms
-        val k = min(1.0, (clock - labelSince) / 0.24).toFloat()
-        val e = 1 - (1 - k) * (1 - k)
-        text.color = (if (spill || t.night) Color.WHITE else t.fg).withAlpha(e.toDouble())
-        c.drawText(label, x0 + 14, pill.centerY() + 4.5f + (1 - e) * 3, text)
-        if (state == State.CALIBRATE) {
+        c.save()
+        press(Target.TITLE, c, title)
+        glass(c, title, 22f, if (t.night) 0x52465270 else t.glassTint)
+        val fg = if (t.night) Color.WHITE else t.fg
+        val base = title.centerY() + 6
+        var x = title.left + 18
+        text.textAlign = Paint.Align.LEFT
+        text.typeface = semibold; text.textSize = 17f; text.letterSpacing = -0.01f; text.color = fg
+        c.drawText("Mizu", x, base, text)
+        x += text.measureText("Mizu") + 7
+        text.typeface = medium; text.textSize = 15f; text.letterSpacing = 0f; text.color = fg.withAlpha(0.6)
+        c.drawText("水", x, base - 0.5f, text)
+        // Chevron: this opens something
+        val cx = title.right - 16 - 3
+        stroke.color = fg.withAlpha(0.45); stroke.strokeWidth = 2f; stroke.strokeCap = Paint.Cap.ROUND; stroke.strokeJoin = Paint.Join.ROUND
+        path.reset(); path.moveTo(cx - 2.5f, title.centerY() - 5); path.lineTo(cx + 2.5f, title.centerY()); path.lineTo(cx - 2.5f, title.centerY() + 5)
+        c.drawPath(path, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT; stroke.strokeJoin = Paint.Join.MITER
+        // Calibrating: a thin progress line along the bottom of the capsule
+        if (calProgress >= 0) {
+            val pulse = (0.55 + 0.45 * sin(clock * PI / 0.8)).toDouble()
             fill.color = 0x26FFFFFF
-            c.drawRect(pill.left + 14, pill.bottom - 6, pill.right - 14, pill.bottom - 4, fill)
-            fill.color = 0xFF0A84FF.toInt()
-            c.drawRect(pill.left + 14, pill.bottom - 6, pill.left + 14 + (pill.width() - 28) * calProgress, pill.bottom - 4, fill)
+            c.drawRoundRect(title.left + 16, title.bottom - 7, title.right - 16, title.bottom - 5, 1f, 1f, fill)
+            fill.color = 0xFF0A84FF.toInt().withAlpha(pulse)
+            c.drawRoundRect(title.left + 16, title.bottom - 7, title.left + 16 + (title.width() - 32) * calProgress, title.bottom - 5, 1f, 1f, fill)
         }
+        c.restore()
     }
 
     private fun drawSpeedo(c: Canvas) {
@@ -413,19 +363,6 @@ class Hud(private val density: Float) {
         c.restore()
     }
 
-    private fun drawLinesIcon(c: Canvas, color: Int) {
-        val (x, y) = iconBox(diagBtn)
-        val k = 20f / 24
-        c.save(); c.translate(x, y); c.scale(k, k)
-        stroke.color = color; stroke.strokeWidth = 1.8f; stroke.strokeCap = Paint.Cap.ROUND
-        c.drawLine(5f, 6.5f, 19f, 6.5f, stroke)
-        c.drawLine(5f, 10.5f, 19f, 10.5f, stroke)
-        c.drawLine(5f, 14.5f, 14f, 14.5f, stroke)
-        c.drawLine(5f, 18.5f, 11f, 18.5f, stroke)
-        stroke.strokeCap = Paint.Cap.BUTT
-        c.restore()
-    }
-
     private fun drawDropIcon(c: Canvas, color: Int, on: Boolean) {
         val (x, y) = iconBox(fillBtn)
         val k = 20f / 24
@@ -448,7 +385,7 @@ class Hud(private val density: Float) {
         c.restore()
     }
 
-    private fun drawCard(c: Canvas, f: Forces) {
+    private fun drawCard(c: Canvas, f: Forces, controlAlpha: Int) {
         glass(c, card, 28f, theme.cardTint)
         // g-meter, 120 × 60 at the left
         val gx = card.left + 14
@@ -510,7 +447,7 @@ class Hud(private val density: Float) {
             c.save()
             val s = (0.8f + 0.2f * refillAnim) * if (pressed == Target.REFILL) 0.92f else 1f
             c.scale(s, s, refill.centerX(), refill.centerY())
-            c.saveLayerAlpha(refill.left - 20, refill.top - 20, refill.right + 20, refill.bottom + 30, (refillAnim * 255).toInt())
+            c.saveLayerAlpha(refill.left - 20, refill.top - 20, refill.right + 20, refill.bottom + 30, (refillAnim * controlAlpha).toInt())
             glass(c, refill, 22f, 0x389DD5F5)
             val (x, y) = iconBox(refill)
             val k = 20f / 24
@@ -582,66 +519,5 @@ class Hud(private val density: Float) {
         c.drawText(caption, fillPanel.left + 16, fillPanel.bottom - 14, text)
         c.restore()
         c.restore()
-    }
-
-    private fun drawDiag(c: Canvas, diag: Diag, stats: List<Pair<String, String>>) {
-        val t = theme
-        glass(c, diagPanel, 24f, if (t.night) 0xF0161B26.toInt() else 0xF2F6F6F8.toInt())
-        val fg = if (t.night) Color.WHITE else t.fg
-        text.color = fg; text.typeface = semibold; text.textSize = 15f; text.textAlign = Paint.Align.LEFT
-        c.drawText("Diagnostics", diagPanel.left + 14, diagPanel.top + 12 + 20, text)
-        for ((b, label, target) in listOf(Triple(diagCopy, "Copy", Target.DIAG_COPY), Triple(diagClear, "Clear", Target.DIAG_CLEAR), Triple(diagClose, "✕", Target.DIAG_CLOSE))) {
-            fill.color = fg.withAlpha(if (pressed == target) 0.22 else 0.12)
-            c.drawRoundRect(b, 15f, 15f, fill)
-            text.textAlign = Paint.Align.CENTER; text.textSize = 12f; text.typeface = medium; text.color = fg
-            c.drawText(label, b.centerX(), b.centerY() + 4, text)
-        }
-        text.textAlign = Paint.Align.LEFT
-
-        // Stats grid: three columns of name and value
-        text.typeface = mono; text.textSize = 10.5f
-        val gx = diagPanel.left + 12
-        val gy = diagPanel.top + 52
-        val rows = (stats.size + 2) / 3
-        val colW = (diagPanel.width() - 24) / 3
-        fill.color = 0x38000000
-        r.set(gx, gy, diagPanel.right - 12, gy + 10 + rows * 14f)
-        c.drawRoundRect(r, 14f, 14f, fill)
-        for ((i, kv) in stats.withIndex()) {
-            val col = i % 3
-            val row = i / 3
-            val x = gx + 8 + col * colW
-            val y = gy + 17 + row * 14f
-            text.color = fg.withAlpha(0.55)
-            c.drawText(kv.first, x, y, text)
-            text.color = fg
-            val kw = text.measureText(kv.first + " ")
-            c.drawText(ellipsize(kv.second, colW - kw - 10), x + kw, y, text)
-        }
-
-        // Log, newest at the bottom
-        val logTop = gy + 10 + rows * 14f + 10
-        val lineH = 14f
-        val fit = ((diagPanel.bottom - 10 - logTop) / lineH).toInt()
-        val from = max(0, diag.entries.size - fit)
-        var y = logTop + 10
-        for (i in from until diag.entries.size) {
-            val e = diag.entries[i]
-            text.color = when (e.kind) {
-                Diag.Kind.ERROR -> 0xFFFF6B5B.toInt()
-                Diag.Kind.WARN -> 0xFFF2B75B.toInt()
-                Diag.Kind.INFO -> fg.withAlpha(0.6)
-                Diag.Kind.EVENT -> fg
-            }
-            val line = "%6.1f  %s".format(e.t, e.msg)
-            c.drawText(ellipsize(line, diagPanel.width() - 28), diagPanel.left + 14, y, text)
-            y += lineH
-        }
-    }
-
-    private fun ellipsize(s: String, width: Float): String {
-        if (text.measureText(s) <= width) return s
-        val n = text.breakText(s, true, width - text.measureText("…"), null)
-        return s.substring(0, max(0, n)) + "…"
     }
 }
