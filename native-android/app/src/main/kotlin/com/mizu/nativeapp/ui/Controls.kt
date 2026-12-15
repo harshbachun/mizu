@@ -2,7 +2,6 @@ package com.mizu.nativeapp.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +16,8 @@ import com.mizu.nativeapp.R
 import com.mizu.nativeapp.engine.FILL_MAX
 import com.mizu.nativeapp.engine.FILL_MIN
 import com.mizu.nativeapp.engine.FILL_STEP
+import com.mizu.nativeapp.engine.Haptics
+import com.mizu.nativeapp.engine.snapFill
 import kotlin.math.roundToInt
 import com.google.android.material.R as M
 
@@ -72,6 +73,7 @@ class Controls(val context: Context, private val host: Host) {
     private var refillOn = false
     private var refillAnimating = false
     var fillOpen = false; private set
+    private var dragging = false
 
     init {
         // The host decides what a tap does and sets the checked state itself
@@ -81,15 +83,21 @@ class Controls(val context: Context, private val host: Host) {
         tap(fill) { host.fillButton() }
         tap(clear) { host.clearButton() }
         tap(refill) { host.refillButton() }
-        // Mizu's own haptics mark the detents (every 10 ml, the default, the ends)
+        // Mizu's own haptics mark the detents (every 10 ml, the 50 ml marks, the ends)
         slider.isHapticFeedbackEnabled = false
         // 53 steps of 5 ml: dots at every step would be noise
         @Suppress("DEPRECATION")
         slider.isTickVisible = false
-        slider.addOnChangeListener { _, v, fromUser -> if (fromUser) host.slide(v.roundToInt()) }
+        // Drags snap onto the 50 ml marks; keys and TalkBack keep plain 5 ml steps
+        slider.addOnChangeListener { s, v, fromUser ->
+            if (!fromUser) return@addOnChangeListener
+            val ml = if (dragging) snapFill(v) else v.roundToInt()
+            if (ml.toFloat() != v) s.value = ml.toFloat()
+            host.slide(ml)
+        }
         slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: Slider) {}
-            override fun onStopTrackingTouch(s: Slider) = host.slideEnded()
+            override fun onStartTrackingTouch(s: Slider) { dragging = true }
+            override fun onStopTrackingTouch(s: Slider) { dragging = false; host.slideEnded() }
         })
         // While driving, taps on the controls do nothing (and don't fall through to the cup)
         for (v in listOf(title, fill, clear, refill, slider)) v.setOnTouchListener { _, _ -> driving }
@@ -99,7 +107,7 @@ class Controls(val context: Context, private val host: Host) {
     private fun color(attr: Int) = MaterialColors.getColor(context, attr, "Mizu HUD")
 
     private fun tap(v: View, action: () -> Unit) = v.setOnClickListener {
-        it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        Haptics.play(Haptics.Kind.TAP)
         action()
     }
 

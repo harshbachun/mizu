@@ -1,5 +1,7 @@
 package com.mizu.nativeapp
 
+import com.mizu.nativeapp.engine.FILL_MARKS
+import com.mizu.nativeapp.engine.snapFill
 import com.mizu.nativeapp.sensors.DriveStats
 import com.mizu.nativeapp.sensors.G
 import com.mizu.nativeapp.sensors.MountReason
@@ -310,5 +312,12 @@ class PhysicsTest {
         assertEquals(4.0, e.sloshing, 0.2)
         assertTrue(e.toString(), e.toString().startsWith("4.5 km in 5 min"))
     }
-}
 
+    @Test fun `fill slider - drags snap onto the 50 ml marks, the ends stay reachable`() {
+        for (m in FILL_MARKS) for (d in listOf(-10, -5, 0, 5, 10)) if (m + d < 310) assertEquals("${m + d}", m, snapFill((m + d).toFloat()))
+        for (v in listOf(50, 55, 60, 85, 115, 135, 165, 235, 265, 285)) assertEquals("$v stays", v, snapFill(v.toFloat()))
+        assertEquals(310, snapFill(310f))
+        assertEquals(300, snapFill(305f)); assertEquals(310, snapFill(312f)); assertEquals(50, snapFill(20f))
+        assertEquals(100, snapFill(102.4f)); assertEquals(85, snapFill(82.6f))
+    }
+}

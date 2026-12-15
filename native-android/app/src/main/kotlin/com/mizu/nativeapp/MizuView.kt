@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.os.Build
 import android.provider.Settings
 import android.view.Choreographer
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -15,7 +14,8 @@ import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.mizu.nativeapp.engine.Engine
-import com.mizu.nativeapp.engine.FILL_DEFAULT
+import com.mizu.nativeapp.engine.FILL_MARKS
+import com.mizu.nativeapp.engine.Haptics
 import com.mizu.nativeapp.engine.FILL_MAX
 import com.mizu.nativeapp.engine.FILL_MIN
 import com.mizu.nativeapp.render.CupRenderer
@@ -264,19 +264,18 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
 
     /**
      * Haptics while sliding, like detents: a light tick every 10 ml, a firmer
-     * one at the 250 ml default, and the firmest at either end.
+     * one on a 50 ml mark (the 250 ml default is one), and the firmest at either end.
      */
     private fun fillHaptic(from: Int, to: Int) {
-        val modern = Build.VERSION.SDK_INT >= 34
-        val crossedDefault = (from - FILL_DEFAULT) * (to - FILL_DEFAULT) <= 0 && from != FILL_DEFAULT
+        val onMark = to in FILL_MARKS
         val crossedTen = if (to > from) floor(from / 10.0) != floor(to / 10.0) else ceil(from / 10.0) != ceil(to / 10.0)
-        val effect = when {
-            to == FILL_MIN || to == FILL_MAX -> if (modern) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.LONG_PRESS
-            crossedDefault -> if (modern) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CONTEXT_CLICK
-            crossedTen -> if (modern) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+        val kind = when {
+            to == FILL_MIN || to == FILL_MAX -> Haptics.Kind.END
+            onMark -> Haptics.Kind.MARK
+            crossedTen -> Haptics.Kind.TICK
             else -> return
         }
-        performHapticFeedback(effect)
+        Haptics.play(kind)
     }
 
     // ------------------------------------------------------------------ calibration

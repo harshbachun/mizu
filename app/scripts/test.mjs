@@ -23,6 +23,7 @@ const { Calibration } = await load('/src/sim/calibration.ts')
 const { frameFromGravity, toForces, MotionSensor, G } = await load('/src/input/motion.ts')
 const { SensorCar } = await load('/src/vehicle/sensorCar.ts')
 const { DriveStats, driveText } = await load('/src/vehicle/driveStats.ts')
+const { snapFill, FILL_MARKS } = await load('/src/ui/fill.ts')
 
 const DT = 1 / 120
 /** Smooth 0→1 over T seconds, like a real car's lag, so tests don't hit the water with a step. */
@@ -655,6 +656,14 @@ test('drive stats: starts above 10 km/h, records peaks, ends after a minute stop
   near(ended.sloshing, 4, 0.2, 'sloshing time')
   ok(ended.spills > 0 && ended.ml > 0, 'spills counted')
   ok(driveText(ended).startsWith('4.5 km in 5 min'), driveText(ended))
+})
+
+test('fill slider: drags snap onto the 50 ml marks, the ends stay reachable', () => {
+  for (const m of FILL_MARKS) for (const d of [-10, -5, 0, 5, 10]) if (m + d < 310) ok(snapFill(m + d) === m, `${m + d} → ${snapFill(m + d)}, want ${m}`)
+  for (const v of [50, 55, 60, 85, 115, 135, 165, 235, 265, 285]) ok(snapFill(v) === v, `${v} stays, got ${snapFill(v)}`)
+  ok(snapFill(310) === 310, '310 reachable')
+  ok(snapFill(305) === 300 && snapFill(312) === 310 && snapFill(20) === 50, 'clamped and rounded')
+  ok(snapFill(102.4) === 100 && snapFill(82.6) === 85, 'rounds to 5 ml before snapping')
 })
 
 // ---------------------------------------------------------------- run

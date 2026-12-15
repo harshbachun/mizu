@@ -14,13 +14,14 @@ import { Hud, SPILL_HOLD } from './ui/hud'
 import { Alert } from './ui/alert'
 import { onCupTap } from './ui/cupTap'
 import { Calibration } from './sim/calibration'
-import { buzz } from './ui/haptics'
+import { buzz, HAPTIC } from './ui/haptics'
 import { Diag } from './ui/diag'
 import { DriveStats, driveText } from './vehicle/driveStats'
 import { DriveRecorder, Settings } from './ui/settings'
+import { FILL_MIN, FILL_MAX, FILL_STEP, FILL_DEFAULT, snapFill, fillMark } from './ui/fill'
 
 /** Same version as the Android app, Mizu 水: the two apps change together. */
-const VERSION = '3.0.1'
+const VERSION = '3.0.2'
 
 const STEP = 1 / 120
 const diag = new Diag()
@@ -50,7 +51,6 @@ const kmhText = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 3.6)} km/
  * 1.9 cm below the rim; 310 ml is the most, 5 mm below it (the cup holds about
  * 320 ml to the brim).
  */
-const FILL_MIN = 50, FILL_MAX = 310, FILL_STEP = 5, FILL_DEFAULT = 250
 let fill = Math.min(FILL_MAX, Math.max(FILL_MIN, Number(localStorage.getItem('mizu.fillMl')) || FILL_DEFAULT))
 const MODELS = { v1: () => new SpringSurfaceWater(), v2: () => new ShallowWater() }
 type ModelId = keyof typeof MODELS
@@ -104,7 +104,7 @@ calibration.onPhase((p) => {
     }
   }
   if (p === 'done') {
-    buzz([10, 60, 10])
+    buzz(HAPTIC.calibrated)
     pad.rumble(0.15, 0.4, 90)
   }
 })
@@ -152,13 +152,13 @@ function showFill() {
 }
 /**
  * Haptics while sliding, like detents: a light tick every 10 ml, a firmer
- * one at the 250 ml default, and the firmest at either end.
+ * one on a 50 ml mark (the 250 ml default is one), and the firmest at either end.
  */
 function fillHaptic(from: number, to: number) {
-  if (to === FILL_MIN || to === FILL_MAX) buzz(22)
-  else if ((from - FILL_DEFAULT) * (to - FILL_DEFAULT) <= 0 && from !== FILL_DEFAULT) buzz(14)
+  if (to === FILL_MIN || to === FILL_MAX) buzz(HAPTIC.end)
+  else if (fillMark(to) !== null) buzz(HAPTIC.mark)
   // A tick when the slider reaches or passes a multiple of 10, in either direction
-  else if (to > from ? Math.floor(from / 10) !== Math.floor(to / 10) : Math.ceil(from / 10) !== Math.ceil(to / 10)) buzz(5)
+  else if (to > from ? Math.floor(from / 10) !== Math.floor(to / 10) : Math.ceil(from / 10) !== Math.ceil(to / 10)) buzz(HAPTIC.tick)
 }
 function toggleFill(open = fillPanel.hidden) {
   fillPanel.hidden = !open
@@ -169,8 +169,16 @@ function toggleFill(open = fillPanel.hidden) {
     fillLogged = fill
   }
 }
+// Drags snap onto the 50 ml marks; keys keep plain 5 ml steps, or they'd stick on a mark
+let fillDragging = false
+fillRange.addEventListener('pointerdown', () => (fillDragging = true))
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) fillRange.addEventListener(ev, () => (fillDragging = false))
 fillRange.addEventListener('input', () => {
-  const next = Number(fillRange.value)
+  let next = Number(fillRange.value)
+  if (fillDragging) {
+    next = snapFill(next)
+    if (String(next) !== fillRange.value) fillRange.value = String(next)
+  }
   if (next === fill) return
   fillHaptic(fill, next)
   fill = next

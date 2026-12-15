@@ -22,8 +22,8 @@ android {
         // Android 11+: the full-screen and inset APIs the app uses arrived in 11 (on 10 it crashed at launch)
         minSdk = 30
         targetSdk = 37
-        versionCode = 6
-        versionName = "3.0.1"
+        versionCode = 7
+        versionName = "3.0.2"
     }
 
     // Mizu is in English only: leave out the other languages AppCompat and Material bring

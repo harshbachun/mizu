@@ -55,13 +55,13 @@ The APK lands in `app/android/app/build/outputs/apk/debug/app-debug.apk`. To ins
 - **Capacitor config (`app/capacitor.config.json`):** `SystemBars.hidden` is on. Without it, Capacitor's own SystemBars plugin shows the bars again as the app starts.
 - **Still the Capacitor defaults:** the app icon and the name "Mizu".
 
-## Native Android app, Mizu 水 (v3.0.1)
+## Native Android app, Mizu 水 (v3.0.2)
 A second Android app, written natively in Kotlin, separate from the Capacitor one. The project is in `native-android/`; the package is `com.mizu.nativeapp` and the home-screen name is "Mizu 水" (it was "Mizu Native" until 2.2.0). It installs next to the Capacitor app (`com.mizu.watercup`), which is unchanged.
 
 - **Same behaviour as the web app in sensor mode:** the same water model, calibration, drops, scene, cup, HUD, volume slider (50–310 ml, 250 ml default), see-through cup and calibrate dialog. The physics files are line-for-line ports of `app/src/sim`, `input/motion.ts` and `vehicle/sensorCar.ts`.
 - **Why native:**
   - the accelerometer is read directly at 100 per second, rather than about 60 through the WebView;
-  - haptics use Android's own effects: segment ticks on the slider, threshold ticks at the ends, a heavy click on a spill;
+  - haptics are plain timed pulses (`engine/Haptics.kt`), not Android's richer effects, which coin-motor phones like the A52 drop silently: slider tick 18 ms, mark 32 ms, end 55 ms, button tap 22 ms (touch feedback, follows the phone's touch-vibration settings); spill 80 ms and calibrated 35·80·35 ms (played as media, so they're felt in a mount). Where the motor has amplitude control, strength also varies by amplitude;
   - controller rumble works through the controller's own motor;
   - the APK is about 1.8 MB with Material 3 (it was 113–160 KB with plain views), against several MB for the WebView app.
 - **Portrait only**, Android 11 and up (minSdk 30: it used Android 11 calls, so on Android 10 it would have crashed at launch).
@@ -134,7 +134,7 @@ The controller rumbles when water spills. The legend beside the phone is clickab
 - **Title pill** "Mizu 水 ›" at the top left, on the same row as the water and see-through buttons (14 Dec: it replaced the big title and the status pill). It opens **Settings**: drive history (each drive opens to its summary and log, with Copy, Download and Delete), tracking, the live log and the version. Calibration shows as a thin blue line along the bottom of the pill.
 - **Water state** (for the log and drive stats, no longer shown as a pill): Steady; Sloshing, water within 0.75 cm of the rim; Floating, under 0.55 g over a crest; Spilling, until 0.9 s after the last drop; Calibrating and Calibrated. Spilling and calibration count at once; otherwise a state must hold 220 ms.
 - **While driving** (real sensors only; above 10 km/h, back after 5 s below 3 km/h): the title pill, buttons and refill dim to 35% and ignore taps, and an open water panel or dialog closes. The keyboard car cruises at 61 km/h, so the preview leaves the controls on.
-- **Drive history:** drives are kept in localStorage (`mizu.drives`, the newest 20, 1500 log lines each), preview drives included and marked "preview". The native app keeps them as files; see [[#Native Android app, Mizu 水 (v3.0.1)]].
+- **Drive history:** drives are kept in localStorage (`mizu.drives`, the newest 20, 1500 log lines each), preview drives included and marked "preview". The native app keeps them as files; see [[#Native Android app, Mizu 水 (v3.0.2)]].
 - **Speed gauge** at the top left, under the title pill. It's a round glass dial with a 240° arc from 0 to 180 km/h (the car's top speed, 50 m/s), ticks every 30 km/h and the number in the middle. From 110 km/h (`SPEEDO_RED` in `ui/hud.ts`) the dial glows red: red arc, red-tinted glass and a red halo, fading in and out over 0.3 s. The bottom card now holds only the g-meter, water % and refill. The car starts at about 61 km/h; full braking takes off roughly 15 km/h per second.
 - **See-through cup:** clear plastic walls show the whole water column, and the console goes semi-transparent so you can see down to the cup floor. The setting is remembered.
 - **Live log** (Settings → Live log, or L): a panel over the road that leaves the cup visible, and you can keep driving with it open.
@@ -181,12 +181,14 @@ The controller rumbles when water spills. The legend beside the phone is clickab
 ## Water volume
 The drop button at the top right, left of the log button, opens a slider that sets how much water is in the cup.
 - **Range:** 50–310 ml in 5 ml steps. 310 ml is 5 mm below the rim; the cup holds about 320 ml to the brim. The scale under the track marks 50, 150, 250 (the default, emphasised) and 310.
+- **Magnetic marks (15 Dec):** a drag that ends within 10 ml of 100, 150, 200, 250 or 300 ml lands on that mark; elsewhere it keeps 5 ml precision. The ends stay reachable (310 doesn't snap to 300). Only drags snap: arrow keys and TalkBack move in plain 5 ml steps, or they would stick on a mark. The rule is `snapFill` in `ui/fill.ts` (web) and `engine/Engine.kt` (native), with a test in each.
 - **Default:** 250 ml, 7.1 cm deep, 1.9 cm below the rim. The panel shows ml, the percentage of a brim-full cup and the distance to the rim.
 - **Live:** the surface keeps its waves, and the new amount counts as 100%, which refills also return to. Remembered as `mizu.fillMl`, in ml; the old `mizu.fill` setting in cm is ignored.
 - **Haptics while sliding, like detents:**
-  - a light 5 ms tick at every 10 ml mark, in either direction;
-  - 14 ms when passing or landing on 250 ml;
-  - 22 ms at either end.
+  - a light 18 ms tick at every 10 ml, in either direction;
+  - 32 ms when landing on a 50 ml mark (100–300, the default included);
+  - 55 ms at either end.
+  - Lengths are in `HAPTIC` (`ui/haptics.ts`), the same as the native app's. Coin motors need 15–20 ms to be felt; the old 5–14 ms pulses did nothing on the A52.
   - They use the phone's vibration, so browsers only allow them after a real tap.
 - **Closing:** tap outside the panel or press Escape. Opening it closes the log.
-- **Code:** `WaterModel.setFill(level)`; `mlAt` and `levelFor` convert between ml and depth (the cup is a frustum); `fillHaptic` in `main.ts`.
+- **Code:** `WaterModel.setFill(level)`; `mlAt` and `levelFor` convert between ml and depth (the cup is a frustum); `fillHaptic` in `main.ts`; the range, marks and `snapFill` in `ui/fill.ts`.

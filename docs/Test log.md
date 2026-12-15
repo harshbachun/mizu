@@ -550,3 +550,29 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
 - **Signing:** 3.0.1 is signed with the PC's debug key. A phone with the 3.0.0 APK from GitHub (another key) must uninstall it first, which deletes its saved drives.
 - **Not checked yet:** light theme and dynamic colour on the phone, TalkBack, real touch and haptics on the slider, and a drive page (no drives yet).
 
+## Water slider: magnetic 50 ml marks (web and native)
+15 Dec. Released in 3.0.2.
+- **Asked for:** the slider to snap to common values. Chosen from four options (25 ml steps, 50 ml steps, magnetic marks, difficulty presets): **magnetic marks**.
+- **Behaviour:** a drag within 10 ml of 100, 150, 200, 250 or 300 ml lands on the mark; in between it keeps 5 ml steps. 50 and 310 stay reachable. Keys and TalkBack don't snap. A firmer haptic tick on each mark (was only at 250); light ticks every 10 ml and the firmest at the ends are unchanged.
+- **Code:** web `ui/fill.ts` (range constants moved there from `main.ts`, `snapFill`), drag tracking on the range input in `main.ts`; native `snapFill` and `FILL_MARKS` in `engine/Engine.kt`, drag tracking in `ui/Controls.kt`, haptics in `MizuView.kt`.
+- **Checks:**
+  - web: tsc, 56/56 tests (1 new). In the preview on port 5174: a drag through 240 → 250, 215 stays, 205/190 → 200, 160/145 → 150, 130 stays, 110/95 → 100, 305 → 300, 310 stays; a key step from 300 goes to 295.
+  - native: 20/20 tests (1 new), lint 39 warnings, no errors, release build. On the A52: drags ending near 105 and 110 ml landed on 100; 55 and 165 stayed; the far end gave 310.
+- **Not checked:** how the snap feels with real fingers and haptics on the phone; the marks have no extra visual notches (only the existing scale labels).
+
+## Haptics: plain pulses that coin motors can play (web and native)
+15 Dec. Released in 3.0.2.
+- **Asked for:** fix the haptics and vibrations.
+- **Found on the A52** (`dumpsys vibrator_manager`): a coin DC motor with no amplitude control, no predefined effects and no primitives (`mIsHapticSupported = false`).
+  - Slider ticks used `HapticFeedbackConstants` SEGMENT_TICK / SEGMENT_FREQUENT_TICK / GESTURE_THRESHOLD_ACTIVATE (Android 14): **never played**. Dragging logged no vibrations from Mizu at all. Button taps (VIRTUAL_KEY) didn't show either.
+  - Spill (EFFECT_HEAVY_CLICK) and calibrated (EFFECT_DOUBLE_CLICK) played only as fallbacks, as TOUCH vibrations; the phone's touch intensity is Low.
+  - Samsung's own UI uses plain 45 ms pulses.
+- **Fix:** `engine/Haptics.kt` plays every vibration as a plain waveform: tick 18 ms, mark 32, end 55, tap 22, spill 80, calibrated 35·80·35. With amplitude control it also scales amplitude. Slider and buttons are TOUCH (and honour the "touch interactions" switch); spill and calibrated are MEDIA (like a game's rumble). The start log line names the motor type. The web app uses the same lengths (`HAPTIC` in `ui/haptics.ts`; was 5 / 14 / 22 ms and [10, 60, 10]).
+- **Checks:** web tsc, 56/56 tests; native 20/20 tests, lint 39 warnings, no errors, release build. On the A52 the vibration log now shows Mizu's pulses: tap 22 ms, ticks 18 ms while dragging, 32 ms on each mark passed, 55 ms at 310, calibrated 35·80·35 as MEDIA.
+- **Not checked:** how they feel in the hand; the spill pulse on the phone (same path as calibrated, but no spill was made); the web vibrations in a phone browser.
+
+## Released as 3.0.2
+15 Dec. Native 3.0.2 (versionCode 7); web to 3.0.2 for the version only.
+- **Contents:** the slider's magnetic 50 ml marks and the haptics fix (both above).
+- **Also:** README version, download line and test count (56), and the release and tests badges regenerated with `tools/make_badges.py` (the other badges kept, as only their font timestamp changed).
+- **Checks:** web tsc, 56/56 tests, build; native clean build, 20/20 tests, lint 39 warnings, no errors, release build. Installed on the A52 as an update (3.0.2, versionCode 7): launches, the water panel and Back work, slider pulses in the vibration log, no crashes.

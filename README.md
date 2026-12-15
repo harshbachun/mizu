@@ -5,10 +5,10 @@
 **Keep every drop.**
 
 <p align="center">
-  <a href="https://github.com/harshbachun/mizu/releases/latest"><img alt="Release v3.0.1" src="docs/images/badge-release.svg?v=1"></a>
+  <a href="https://github.com/harshbachun/mizu/releases/latest"><img alt="Release v3.0.2" src="docs/images/badge-release.svg?v=2"></a>
   <a href="#android"><img alt="Android 11+" src="docs/images/badge-android.svg?v=1"></a>
   <a href="native-android"><img alt="Kotlin .kt" src="docs/images/badge-kotlin.svg?v=1"></a>
-  <a href="#development"><img alt="Tests 55/55" src="docs/images/badge-tests.svg?v=1"></a>
+  <a href="#development"><img alt="Tests 56/56" src="docs/images/badge-tests.svg?v=2"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="docs/images/badge-licence.svg?v=1"></a>
 </p>
 
@@ -59,7 +59,7 @@ Mizu turns this simple idea into an interactive driving experience, using simula
 
 Mizu is available as two Android implementations:
 
-- **Native Android app** - Mizu 3.0.1, built with Kotlin and Material 3.
+- **Native Android app** - Mizu 3.0.2, built with Kotlin and Material 3.
 - **Capacitor app** - The web application packaged for Android.
 
 Both can be installed independently.
@@ -124,7 +124,7 @@ Download the latest APK from [Releases](../../releases/latest) and install it on
 Alternatively, install it using ADB:
 
 ```bash
-adb install -r mizu-3.0.1.apk
+adb install -r mizu-3.0.2.apk
 ```
 
 On your phone, the application is called **Mizu 水**.
@@ -183,7 +183,7 @@ npm test
 npm run build
 ```
 
-The test suite includes 55 headless tests covering physics, sensors, controller input and UI.
+The test suite includes 56 headless tests covering physics, sensors, controller input and UI.
 
 The production build is generated in:
 

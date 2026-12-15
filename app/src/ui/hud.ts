@@ -5,7 +5,7 @@ import { screenRatio } from '../render/pixels'
 import type { Calibration } from '../sim/calibration'
 import type { Forces, WaterModel } from '../sim/types'
 import type { Particles } from '../sim/particles'
-import { buzz } from './haptics'
+import { buzz, HAPTIC } from './haptics'
 
 /** A spill episode lasts until this long (s) after the last drop leaves; the log uses the same window. */
 export const SPILL_HOLD = 0.9
@@ -149,7 +149,7 @@ export class Hud {
     if (!instant && now0 - this.differsSince < 220) s = this.state
     if (s !== this.state) {
       // Haptic on the same frame the spill shows (only on devices that have one)
-      if (s === 'spill') buzz(14)
+      if (s === 'spill') buzz(HAPTIC.spill)
       this.state = s
       this.differsSince = now0
       this.onState(LABEL[s])

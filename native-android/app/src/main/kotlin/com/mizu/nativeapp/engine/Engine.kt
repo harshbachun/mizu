@@ -18,8 +18,6 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.InputDevice
 import com.mizu.nativeapp.sensors.DriveStats
 import com.mizu.nativeapp.sensors.GpsSpeed
@@ -39,6 +37,23 @@ const val FILL_MIN = 50
 const val FILL_MAX = 310
 const val FILL_STEP = 5
 const val FILL_DEFAULT = 250
+/** The slider's magnetic marks: every 50 ml from 100 to 300 (the 250 default is one). */
+val FILL_MARKS = intArrayOf(100, 150, 200, 250, 300)
+/** Within this many ml of a mark, a drag lands on the mark. */
+const val FILL_SNAP = 10
+
+/**
+ * Where a dragged slider settles: on a mark when within FILL_SNAP of it,
+ * otherwise where the finger is (in FILL_STEP steps). The ends stay
+ * reachable: 310 doesn't snap down to 300. Only for drags; keys and TalkBack
+ * move in plain steps, or they'd stick on a mark. Same as the web app's `ui/fill.ts`.
+ */
+fun snapFill(ml: Float): Int {
+    val v = ((ml / FILL_STEP).roundToInt() * FILL_STEP).coerceIn(FILL_MIN, FILL_MAX)
+    if (v == FILL_MIN || v == FILL_MAX) return v
+    for (m in FILL_MARKS) if (kotlin.math.abs(v - m) <= FILL_SNAP) return m
+    return v
+}
 /** s a spill episode lasts after the last drop leaves. */
 const val SPILL_HOLD = 0.9
 
@@ -69,7 +84,6 @@ object Engine {
     lateinit var gps: GpsSpeed; private set
     lateinit var prefs: SharedPreferences; private set
     private lateinit var app: Context
-    private var vibrator: Vibrator? = null
 
     /** Forces the water feels now, g. */
     var felt = Forces(); private set
@@ -117,8 +131,7 @@ object Engine {
         diag.onEntry = { kind, msg -> recorder.line(kind, msg) }
         motion = MotionSensor(app.getSystemService(SensorManager::class.java))
         gps = GpsSpeed(app.getSystemService(LocationManager::class.java))
-        vibrator = if (Build.VERSION.SDK_INT >= 31) app.getSystemService(VibratorManager::class.java)?.defaultVibrator
-        else @Suppress("DEPRECATION") app.getSystemService(Vibrator::class.java)
+        Haptics.init(app)
         fillMl = prefs.getInt("fillMl", FILL_DEFAULT).coerceIn(FILL_MIN, FILL_MAX)
         water.setFill(water.geometry.levelFor(fillMl.toDouble()))
         calibration.captureOffset = false
@@ -139,7 +152,7 @@ object Engine {
                         u.x, u.y, u.z, car.mountNoise, if (still) "" else ". The phone was moving: it will be measured again when still"),
                         if (still) Diag.Kind.EVENT else Diag.Kind.WARN)
                 }
-                if (visible) buzz(VibrationEffect.EFFECT_DOUBLE_CLICK)
+                if (visible) Haptics.play(Haptics.Kind.CALIBRATED)
                 rumble(90, 0.4)
             }
         }
@@ -159,7 +172,7 @@ object Engine {
         }
 
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName
-        diag.log("Started: Mizu $version, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, $fillMl ml", Diag.Kind.INFO)
+        diag.log("Started: Mizu $version, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, $fillMl ml, ${Haptics.describe()}", Diag.Kind.INFO)
         val a = motion.accelerometer
         if (a == null) diag.log("No accelerometer: the water can't follow the car", Diag.Kind.ERROR)
         else diag.log("Accelerometer: ${a.name} (${a.vendor}), fastest ${if (a.minDelay > 0) 1_000_000 / a.minDelay else 0} Hz", Diag.Kind.INFO)
@@ -331,7 +344,7 @@ object Engine {
         val instant = s == State.SPILL || s == State.CALIBRATE || s == State.CALIBRATED
         if (!instant && clock - differsSince < 0.22) s = state
         if (s != state) {
-            if (s == State.SPILL && visible) buzz(VibrationEffect.EFFECT_HEAVY_CLICK)
+            if (s == State.SPILL && visible) Haptics.play(Haptics.Kind.SPILL)
             state = s
             differsSince = clock
             diag.log("State: ${s.label}", Diag.Kind.INFO)
@@ -339,11 +352,6 @@ object Engine {
     }
 
     // ------------------------------------------------------------------ feedback
-
-    private fun buzz(effect: Int) {
-        val v = vibrator ?: return
-        if (v.hasVibrator()) v.vibrate(VibrationEffect.createPredefined(effect))
-    }
 
     /** Rumble the game controller, if one with a motor is connected. */
     fun rumble(ms: Long, strength: Double) {
