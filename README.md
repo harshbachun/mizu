@@ -1,6 +1,22 @@
+<div align="center">
+
 # Mizu 水
 
 **Keep every drop.**
+
+[![Latest release](https://img.shields.io/github/v/release/harshbachun/mizu?label=release&color=4a90d9)](https://github.com/harshbachun/mizu/releases/latest)
+[![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)](#android)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Material%203-7f52ff?logo=kotlin&logoColor=white)](native-android)
+[![Tests](https://img.shields.io/badge/tests-55%20passing-brightgreen)](#development)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
+<img src="docs/images/demo-spill.gif" alt="Mizu demo: speeding up to 60 km/h, swerving until the water spills over the rim, then braking" width="270">
+
+### [⬇ Download Mizu for Android](https://github.com/harshbachun/mizu/releases/latest)
+
+*Free · No account · No ads · Android 11 or later*
+
+</div>
 
 Mizu is a driving-smoothness trainer inspired by the water-cup technique from *Initial D*.
 
@@ -8,8 +24,20 @@ A paper cup of water sits in your car's cup holder. As the car accelerates, brak
 
 Mizu turns this simple idea into an interactive driving experience, using simulated fluid physics and your phone's sensors to help you understand how smoothly you drive.
 
-<!-- TODO: Add main application screenshot here -->
-<!-- Suggested: Main driving screen showing the animated water cup -->
+## Why Mizu?
+
+- **Comfortable passengers.** Smooth inputs are the difference between a relaxing ride and a carsick one.
+- **Better driving habits.** Gentle braking and steady cornering are what driving instructors teach, and Mizu shows them to you as they happen.
+- **Lower running costs.** Driving smoothly uses less fuel and wears your brakes and tyres less.
+- **It's fun.** Try to finish a drive without losing a drop.
+
+<p align="center">
+  <img src="docs/images/android-main-night.png" alt="Main driving screen at night: the cup sits full in the cup holder" width="240">
+  &nbsp;
+  <img src="docs/images/android-spill.png" alt="Water splashing over the rim during a hard swerve at 60 km/h" width="240">
+  &nbsp;
+  <img src="docs/images/android-main-day.png" alt="Main driving screen in the day theme" width="240">
+</p>
 
 ## Features
 
@@ -20,9 +48,6 @@ Mizu turns this simple idea into an interactive driving experience, using simula
 - **Drive logs** - Review individual drives, share summaries and export log files.
 - **Background tracking** - Continues monitoring while the app is minimised or the screen is off.
 - **Haptic feedback** - Provides physical feedback during the driving experience.
-
-<!-- TODO: Add feature screenshots here -->
-<!-- Suggested: Water simulation, water spilling, and driving statistics -->
 
 ## Platforms
 
@@ -41,8 +66,6 @@ Requirements:
 - Location permission for GPS speed tracking.
 - Notification permission for background tracking notifications.
 
-<!-- TODO: Add Android application screenshots here -->
-<!-- Suggested: Main screen, Settings, Drive History, and Drive Details -->
 
 ### Web preview
 
@@ -56,7 +79,9 @@ The web application includes a simulated driving environment.
 
 Add `?app` to the URL to open the full-screen app layout.
 
-<!-- TODO: Add web preview screenshot here -->
+<p align="center">
+  <img src="docs/images/web-preview.png" alt="Web preview: the app in an iPhone frame beside the keyboard and Xbox controller legend" width="640">
+</p>
 
 ### iPhone
 
