@@ -18,7 +18,7 @@
   <a href="https://github.com/harshbachun/mizu/releases/latest"><img alt="Download APK" src="docs/images/download-button.svg?v=1"></a>
 </p>
 
-*Free · No account · No ads · Android 11 or later*
+(*Preview is shown at a lower frame rate*)
 
 </div>
 
