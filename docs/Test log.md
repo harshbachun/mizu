@@ -535,3 +535,18 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
 - **Checked:** web in the preview (iPhone frame); tsc, 55/55 tests, build. Native: 19/19 tests, release build, lint clean.
 - **Not checked:** the native cup on screen (the emulator was off; the change mirrors the web one line for line).
 
+## 3.0.1: faint Settings title, Back on the water panel
+15 Dec. Native 3.0.1 (versionCode 6); web to 3.0.1 for the version only.
+- **What was on the phone:** 3.0.0, installed 14 Dec 14:17, signed with another key than the PC's builds (the cloud-built release). 2.2.0 was already gone, and Settings had no drives.
+- **Reinstalled** with the PC's build after uninstalling (only settings lost: mount and the see-through choice). The phone now has the PC key (cert SHA-256 `172e3384…`), so later PC builds install as updates.
+- **Checked on the A52, dark theme:** main screen, water panel (250 ml, "74% of the brim · 1.9 cm to the rim"), Settings top to bottom, About 3.0.0. The plain paper cup shows as cream paper with no band, line or 水.
+- **Bug: the large "Settings" title was nearly invisible** (about 5% opacity, #1C1D20 on #121316). The collapsed title was fine.
+  - **Cause:** the Expressive large bar fades its title (`titleCollapseMode` fade) against the scrim trigger. On the A52 the trigger came to 669 px while the whole bar is 490 px tall, so the bar counted as collapsed from the start.
+  - **Fix:** `app:titleCollapseMode="scale"` in `page.xml` (Settings and drive pages). The title now shows in full and scales into the bar as you scroll.
+- **Bug: Back with the water panel open left the app.**
+  - **Fix:** an `OnBackPressedCallback` in `MainActivity`, enabled only while the panel is open. Back closes the panel; the next Back leaves the app.
+- **Checks:** clean build, 19/19 unit tests, `lintRelease` (39 warnings, no errors; same kinds as before plus a newer-AGP notice), `assembleRelease`. Web: tsc, 55/55 tests, build.
+- **Released as 3.0.1:** `releases/mizu-3.0.1.apk` and GitHub release v3.0.1. Installed on the A52 as an update (About reads 3.0.1); the title and Back checked again, no crashes in the crash log.
+- **Signing:** 3.0.1 is signed with the PC's debug key. A phone with the 3.0.0 APK from GitHub (another key) must uninstall it first, which deletes its saved drives.
+- **Not checked yet:** light theme and dynamic colour on the phone, TalkBack, real touch and haptics on the slider, and a drive page (no drives yet).
+

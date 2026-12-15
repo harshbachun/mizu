@@ -12,6 +12,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.mizu.nativeapp.engine.Engine
@@ -40,6 +41,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
         night = isNight(resources.configuration)
         view.buildControls(root, themed(resources.configuration))
+        // Back closes the water panel first; only with it closed does Back leave the app
+        val closeFill = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = view.closeFill()
+        }
+        onBackPressedDispatcher.addCallback(this, closeFill)
+        view.onFillOpenChanged = { open -> closeFill.isEnabled = open }
         hideSystemBars()
         view.logScreen()
         val want = buildList {

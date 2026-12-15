@@ -30,7 +30,7 @@ Mizu turns this simple idea into an interactive driving experience, using simula
 
 Mizu is available as two Android implementations:
 
-- **Native Android app** - Mizu 3.0.0, built with Kotlin and Material 3.
+- **Native Android app** - Mizu 3.0.1, built with Kotlin and Material 3.
 - **Capacitor app** - The web application packaged for Android.
 
 Both can be installed independently.
@@ -95,7 +95,7 @@ Download the latest APK from [Releases](../../releases/latest) and install it on
 Alternatively, install it using ADB:
 
 ```bash
-adb install -r mizu-3.0.0.apk
+adb install -r mizu-3.0.1.apk
 ```
 
 On your phone, the application is called **Mizu 水**.

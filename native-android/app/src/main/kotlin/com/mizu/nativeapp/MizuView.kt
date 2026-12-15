@@ -228,8 +228,15 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         e.diag.log("See-through ${if (on) "on" else "off"}")
     }
 
+    /** Told when the water panel opens or closes, so Back can close it first. */
+    var onFillOpenChanged: ((Boolean) -> Unit)? = null
+
+    /** Back with the water panel open closes the panel rather than the app. */
+    fun closeFill() { if (fillOpen) toggleFill(false) }
+
     private fun toggleFill(open: Boolean) {
         fillOpen = open
+        onFillOpenChanged?.invoke(open)
         controls?.setFillOpen(open, e.fillMl, fillCaption())
         if (!open) logFill()
     }
