@@ -10,6 +10,8 @@ Mizu is an independent project. Third-party materials remain subject to their re
 |---|---|---|---|
 | Xbox controller button icons | `app/public/xbox/` | Original asset provider | Retain original licence and attribution |
 | Phone frame illustrations | `app/public/*-frame.svg` | Original asset provider | Retain original licence and attribution |
+| README button font (JetBrains Mono Bold, subset embedded) | `docs/images/badge-*.svg`, `docs/images/download-button.svg` | The JetBrains Mono Project Authors | SIL Open Font License 1.1 |
+| README button logos (GitHub, Android, Kotlin, Open Source Initiative) | `docs/images/badge-*.svg`, `docs/images/download-button.svg` | Simple Icons v9 | CC0 1.0; logos are trademarks of their owners |
 
 Refer to the original asset packages and their accompanying licence files for complete attribution and usage terms.
 

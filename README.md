@@ -4,15 +4,19 @@
 
 **Keep every drop.**
 
-[![Latest release](https://img.shields.io/github/v/release/harshbachun/mizu?label=release&color=4a90d9)](https://github.com/harshbachun/mizu/releases/latest)
-[![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)](#android)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Material%203-7f52ff?logo=kotlin&logoColor=white)](native-android)
-[![Tests](https://img.shields.io/badge/tests-55%20passing-brightgreen)](#development)
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+<p align="center">
+  <a href="https://github.com/harshbachun/mizu/releases/latest"><img alt="Release v3.0.1" src="docs/images/badge-release.svg?v=1"></a>
+  <a href="#android"><img alt="Android 11+" src="docs/images/badge-android.svg?v=1"></a>
+  <a href="native-android"><img alt="Kotlin .kt" src="docs/images/badge-kotlin.svg?v=1"></a>
+  <a href="#development"><img alt="Tests 55/55" src="docs/images/badge-tests.svg?v=1"></a>
+  <a href="LICENSE"><img alt="Licence MIT" src="docs/images/badge-licence.svg?v=1"></a>
+</p>
 
 <img src="docs/images/demo-spill-v2.gif" alt="Mizu demo at night: speeding up to 89 km/h, swerving until water splashes over the rim and the cup drops to 96%, then braking" width="270">
 
-### [⬇ Download Mizu for Android](https://github.com/harshbachun/mizu/releases/latest)
+<p align="center">
+  <a href="https://github.com/harshbachun/mizu/releases/latest"><img alt="Download APK" src="docs/images/download-button.svg?v=1"></a>
+</p>
 
 *Free · No account · No ads · Android 11 or later*
 

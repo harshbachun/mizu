@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="173" height="37" viewBox="0 0 173 37" role="img" aria-label="Release v3.0.1">
+  <title>Release v3.0.1</title>
+  <style>
+    /* JetBrains Mono Bold, subset. SIL Open Font License 1.1, (c) The JetBrains Mono Project Authors. */
+    @font-face { font-family: "JBM"; font-weight: 700; src: url(data:font/woff;base64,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) format("woff"); }
+    .top { transform: translateY(-2.6px); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+           animation: press 5s ease-in-out 0s infinite; }
+    @keyframes press { 0%, 72% { transform: translateY(-2.6px); } 80%, 86% { transform: translateY(-4.29px); }
+                       89% { transform: translateY(0); } 94%, 100% { transform: translateY(-2.6px); } }
+    @media (prefers-reduced-motion: reduce) { .top { animation: none; } }
+    /* hover on the button shape, not svg:hover: opened on its own, the root svg
+       matches :hover anywhere in the window.
+       Press: 160ms strong ease-out (Emil Kowalski's design-eng rules: press feedback
+       100-160ms, never ease-in on UI). */
+    /* hover only on real pointers: touch screens fire a sticky hover on tap */
+    @media (hover: hover) and (pointer: fine) {
+      .btn:hover .top { animation: none; transform: translateY(-4.29px); } }
+    .btn:active .top { animation: none; transform: translateY(0); }
+    .btn { cursor: pointer; }
+    text { font-size: 13px; font-weight: bold; fill: #fff; }
+    .l { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
+    .v { font-family: "JBM", "JetBrains Mono", Consolas, monospace; }
+  </style>
+  <defs><clipPath id="face"><rect x="1" y="6" width="171" height="30" rx="10.5"/></clipPath></defs>
+  <g class="btn">
+  <rect x="1" y="6" width="171" height="30" rx="10.5" fill="#12344f"/>
+  <g class="top">
+    <g clip-path="url(#face)">
+      <rect x="1" y="6" width="102" height="30" fill="#555"/>
+      <rect x="103" y="6" width="69" height="30" fill="#2f86c8"/>
+    </g>
+    <rect x="2" y="7" width="169" height="28" rx="9.5" fill="none" stroke="#12344f" stroke-width="2"/>
+    <path transform="translate(14 12) scale(0.75)" fill="#fff" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+    <text class="l" x="65.46" y="25.68" text-anchor="middle">Release</text>
+    <text class="v" x="137.5" y="25.68" text-anchor="middle" textLength="46.8">v3.0.1</text>
+  </g>
+  </g>
+</svg>
