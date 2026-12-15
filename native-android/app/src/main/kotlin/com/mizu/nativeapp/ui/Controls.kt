@@ -179,6 +179,10 @@ class Controls(val context: Context, private val host: Host) {
         if (a != alpha) {
             alpha = a
             titleBox.alpha = a; fill.alpha = a; clear.alpha = a
+            // Faded, each button would be drawn into a fresh offscreen buffer every frame;
+            // a hardware layer keeps it as a texture and only fades that
+            val layer = if (a < 1f) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+            if (titleBox.layerType != layer) for (v in arrayOf(titleBox, fill, clear)) v.setLayerType(layer, null)
             if (refillOn && !refillAnimating) refill.alpha = a
         }
         if (refillShown != refillOn) {

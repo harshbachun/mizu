@@ -63,4 +63,17 @@
     <style name="TextAppearance.Mizu.Number" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:fontFeatureSettings">tnum</item>
     </style>
+
+    <!-- A dialog whose positive button is the primary action: filled, beside a text Cancel (calibrate) -->
+    <style name="ThemeOverlay.Mizu.Dialog.PrimaryAction" parent="ThemeOverlay.Material3Expressive.MaterialAlertDialog">
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Mizu.Dialog.FilledButton</item>
+    </style>
+
+    <style name="Widget.Mizu.Dialog.FilledButton" parent="Widget.Material3Expressive.Button">
+        <item name="android:minWidth">64dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_marginLeft">8dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
 </resources>

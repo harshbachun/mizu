@@ -15,13 +15,14 @@ import { Alert } from './ui/alert'
 import { onCupTap } from './ui/cupTap'
 import { Calibration } from './sim/calibration'
 import { buzz, HAPTIC } from './ui/haptics'
+import { chime, unlockAudio, SpeedWarning, SPEED_LIMIT } from './ui/chime'
 import { Diag } from './ui/diag'
 import { DriveStats, driveText } from './vehicle/driveStats'
 import { DriveRecorder, Settings } from './ui/settings'
 import { FILL_MIN, FILL_MAX, FILL_STEP, FILL_DEFAULT, snapFill, fillMark } from './ui/fill'
 
 /** Same version as the Android app, Mizu 水: the two apps change together. */
-const VERSION = '3.0.2'
+const VERSION = '3.0.3'
 
 const STEP = 1 / 120
 const diag = new Diag()
@@ -373,6 +374,9 @@ let last = performance.now()
 let acc = 0
 // Spill episodes for the log: from the first drop out until the pill stops showing Spilling
 let spillFrom = -1
+unlockAudio()
+const speedWarning = new SpeedWarning()
+
 function frame(now: number) {
   const dt = now - last
   acc += Math.min(0.1, dt / 1000)
@@ -400,6 +404,10 @@ function frame(now: number) {
   const phys = performance.now() - t0
   renderer.draw(car, water, particles)
   hud.update(felt, water, particles, car.speed)
+  // Over the speed limit: chime now and every 1.2 s until back under
+  const wasOver = speedWarning.over
+  if (speedWarning.step(Number.isFinite(car.speed) ? Math.round(car.speed * 3.6) : NaN, Math.min(0.1, dt / 1000))) chime()
+  if (speedWarning.over !== wasOver) diag.log(speedWarning.over ? `Over ${SPEED_LIMIT} km/h: chiming` : 'Back under the speed limit', speedWarning.over ? 'warn' : 'info')
   if (sensorMode) {
     const why = sensorCar.watch.wants
     if (why && calibration.phase === 'idle' && !alert.open) {

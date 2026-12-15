@@ -7,15 +7,20 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RenderNode
 import android.graphics.Shader
 import com.mizu.nativeapp.sensors.SensorCar
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Scene width in points; every screen draws the same 393-pt-wide scene. */
 const val SCENE_W = 393f
 private const val CX = SCENE_W / 2
+/** Highest a ridge reaches above the horizon: 34 + 30 × 1.5. */
+private const val RIDGE_TOP = 80f
 
 /**
  * Pre-dawn mountain road through the windscreen. Everything here is outside
@@ -49,6 +54,21 @@ class Scenery(private val dashTop: Float) {
     private val rowC = FloatArray(160)
     private val rowHw = FloatArray(160)
     private val rowP = FloatArray(160)
+    // The road as a triangle strip and the guard rail as line segments: drawn by the GPU,
+    // where an anti-aliased path is rasterised on the CPU and uploaded every frame
+    private val roadV = FloatArray(160 * 4)
+    private val roadC = IntArray(160 * 2)
+    private val railL = FloatArray(160 * 4)
+    private val plain = Paint()
+
+    /**
+     * The two mountain ridges, drawn once into a GPU layer and moved with the horizon;
+     * drawn again only when the heading turns them by a quarter point.
+     */
+    private val ridges = RenderNode("mizu-ridges").apply { setUseCompositingLayer(true, null) }
+    private var ridgesDrift = Float.NaN
+    private var ridgesZoom = 0f
+    private var ridgesTheme: Theme? = null
 
     private fun shaders(t: Theme) {
         if (theme === t) return
@@ -61,10 +81,29 @@ class Scenery(private val dashTop: Float) {
         roof = LinearGradient(0f, 0f, 0f, 70f, t.roof, t.roof.withAlpha(0.0), Shader.TileMode.CLAMP)
     }
 
+    /** Both ridges with the horizon at `hy`, scrolled by the heading `drift`. */
+    private fun ridgeLayers(c: Canvas, hy: Float, drift: Float, t: Theme) {
+        fun layer(base: Float, amp: Float, f: Float, seed: Float, off: Float, color: Int) {
+            fill.color = color
+            path.rewind()
+            path.moveTo(-120f, hy + 2)
+            var x = -120f
+            while (x <= SCENE_W + 120) {
+                path.lineTo(x, hy - base - amp * (0.6f + ridge(x + off, seed, f)))
+                x += 5f
+            }
+            path.lineTo(SCENE_W + 120, hy + 2)
+            path.close()
+            c.drawPath(path, fill)
+        }
+        layer(34f, 30f, 0.011f, 1.3f, drift * 0.35f, t.mountainFar)
+        layer(10f, 22f, 0.02f, 4.1f, drift * 0.9f, t.mountainNear)
+    }
+
     private fun ridge(x: Float, seed: Float, f: Float) =
         sin(x * f + seed) * 0.5f + sin(x * f * 2.3f + seed * 1.7f) * 0.28f + sin(x * f * 5.1f + seed * 0.3f) * 0.12f
 
-    fun draw(c: Canvas, v: SensorCar, t: Theme, motion: Float) {
+    fun draw(c: Canvas, v: SensorCar, t: Theme, motion: Float, zoom: Float) {
         shaders(t)
         val hy = 236f + ((-v.pitch * 46 + v.heave * 0.6) * motion).toFloat()
         c.save()
@@ -89,21 +128,25 @@ class Scenery(private val dashTop: Float) {
         fill.alpha = 255
 
         // Mountains, two layers of parallax
-        fun layer(base: Float, amp: Float, f: Float, seed: Float, off: Float, color: Int) {
-            fill.color = color
-            path.rewind()
-            path.moveTo(-120f, hy + 2)
-            var x = -120f
-            while (x <= SCENE_W + 120) {
-                path.lineTo(x, hy - base - amp * (0.6f + ridge(x + off, seed, f)))
-                x += 5f
+        if (c.isHardwareAccelerated) {
+            val d = (drift * 4).roundToInt() / 4f
+            if (d != ridgesDrift || zoom != ridgesZoom || t !== ridgesTheme || !ridges.hasDisplayList()) {
+                ridgesDrift = d; ridgesZoom = zoom; ridgesTheme = t
+                val wPx = ceil((SCENE_W + 240) * zoom).toInt()
+                val hPx = ceil((RIDGE_TOP + 3) * zoom).toInt()
+                ridges.setPosition(0, 0, wPx, hPx)
+                val rc = ridges.beginRecording(wPx, hPx)
+                rc.scale(zoom, zoom)
+                rc.translate(120f, RIDGE_TOP)
+                ridgeLayers(rc, 0f, d, t)
+                ridges.endRecording()
             }
-            path.lineTo(SCENE_W + 120, hy + 2)
-            path.close()
-            c.drawPath(path, fill)
-        }
-        layer(34f, 30f, 0.011f, 1.3f, drift * 0.35f, t.mountainFar)
-        layer(10f, 22f, 0.02f, 4.1f, drift * 0.9f, t.mountainNear)
+            c.save()
+            c.translate(-120f, hy - RIDGE_TOP)
+            c.scale(1 / zoom, 1 / zoom)
+            c.drawRenderNode(ridges)
+            c.restore()
+        } else ridgeLayers(c, hy, drift, t)
 
         // Ground
         m.setScale(1f, dashTop + 40 - hy)
@@ -128,12 +171,14 @@ class Scenery(private val dashTop: Float) {
             rows++
             y += 2
         }
-        fill.color = t.road
-        path.rewind()
-        for (i in 0 until rows) if (i == 0) path.moveTo(rowC[i] - rowHw[i], rowY[i]) else path.lineTo(rowC[i] - rowHw[i], rowY[i])
-        for (i in rows - 1 downTo 0) path.lineTo(rowC[i] + rowHw[i], rowY[i])
-        path.close()
-        c.drawPath(path, fill)
+        var k = 0
+        for (i in 0 until rows) {
+            roadV[k++] = rowC[i] - rowHw[i]; roadV[k++] = rowY[i]
+            roadV[k++] = rowC[i] + rowHw[i]; roadV[k++] = rowY[i]
+        }
+        roadC.fill(t.road, 0, rows * 2)
+        plain.color = Color.WHITE
+        c.drawVertices(Canvas.VertexMode.TRIANGLE_STRIP, k, roadV, 0, null, 0, roadC, 0, null, 0, 0, plain)
 
         // Headlight pool
         if (Color.alpha(t.glow) > 0) {
@@ -171,13 +216,14 @@ class Scenery(private val dashTop: Float) {
         // Guard rail
         stroke.color = t.rail.withAlpha(0.45)
         stroke.strokeWidth = 1.2f
-        path.rewind()
-        for (i in 0 until rows) {
-            val x = rowC[i] + rowHw[i] * 1.14f
-            val yy = rowY[i] - (3 + 22 * rowP[i])
-            if (i == 0) path.moveTo(x, yy) else path.lineTo(x, yy)
+        k = 0
+        for (i in 1 until rows) {
+            railL[k++] = rowC[i - 1] + rowHw[i - 1] * 1.14f; railL[k++] = rowY[i - 1] - (3 + 22 * rowP[i - 1])
+            railL[k++] = rowC[i] + rowHw[i] * 1.14f; railL[k++] = rowY[i] - (3 + 22 * rowP[i])
         }
-        c.drawPath(path, stroke)
+        stroke.strokeCap = Paint.Cap.ROUND
+        c.drawLines(railL, 0, k, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
         c.restore()
 
         // Roof and A-pillars (part of the car, so not rotated)

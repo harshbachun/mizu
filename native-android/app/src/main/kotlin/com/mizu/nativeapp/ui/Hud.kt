@@ -25,7 +25,7 @@ import kotlin.math.sin
 /** Full scale of the speed gauge, km/h. */
 private const val SPEEDO_MAX = 180
 /** From this speed (km/h) the gauge turns to the error colours. */
-private const val SPEEDO_RED = 110
+private const val SPEEDO_RED = com.mizu.nativeapp.engine.SPEED_LIMIT
 
 /** Material colour roles the canvas draws with, read from the theme (Controls.colors). */
 class HudColors(
@@ -62,6 +62,9 @@ class Hud(private val density: Float) {
 
     private var waterValue = 100.0
     private var waterVel = 0.0
+    private var waterTarget = 100.0
+    /** Something on the HUD is still moving by itself: the water readout springing, the spill vignette fading, the controls dimming. */
+    val animating get() = vignette > 0.01f || abs(waterVel) > 0.05 || abs(waterTarget - waterValue) > 0.05 || (dim > 0f && dim < 1f)
     /** There's water to refill: the refill button shows. */
     var refillShown = false; private set
     private var kmh = -2
@@ -83,7 +86,11 @@ class Hud(private val density: Float) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** Blurred shadows are rendered once per size into bitmaps: blurring every frame would cost GPU time for nothing. */
-    private val shadowCache = HashMap<String, Bitmap>()
+    private val shadowCache = HashMap<Long, Bitmap>()
+    // Text that changes rarely, kept so a frame builds no strings (less garbage to collect)
+    private val percents = Array(101) { it.toString() }
+    private var kmhText = ""; private var kmhFor = Int.MIN_VALUE
+    private var gText = ""; private var gFor = Int.MIN_VALUE
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG)
     private val medium = Typeface.create(Typeface.DEFAULT, 500, false)
@@ -117,6 +124,7 @@ class Hud(private val density: Float) {
 
         // Spring the readout towards the real value instead of jumping
         val target = water.fraction() * 100
+        waterTarget = target
         if (reduceMotion) { waterValue = target; waterVel = 0.0 } else {
             val ww = 2 * PI / 0.4
             val step = min(0.05, dt)
@@ -127,10 +135,8 @@ class Hud(private val density: Float) {
         vignette = (max(0.0, 1 - particles.sinceSpill / 0.6) * 0.9).toFloat()
 
         // g-meter trail
-        val (px, py) = meterDot(f)
         trailHead = (trailHead + 1) % trailX.size
-        trailX[trailHead] = px
-        trailY[trailHead] = py
+        meterDot(f, trailHead)
     }
 
     private fun approach(v: Float, to: Float, dt: Double, time: Double): Float {
@@ -138,7 +144,7 @@ class Hud(private val density: Float) {
         return if (v < to) min(to, v + step) else max(to, v - step)
     }
 
-    private fun meterDot(f: Forces): Pair<Float, Float> {
+    private fun meterDot(f: Forces, into: Int) {
         val rr = 25f
         val full = 0.6f
         // Dot shows where the water is pushed: opposite to the car's acceleration
@@ -146,7 +152,8 @@ class Hud(private val density: Float) {
         var py = (f.ay / full * rr).toFloat()
         val mm = hypot(px, py)
         if (mm > rr) { px *= rr / mm; py *= rr / mm }
-        return px to py
+        trailX[into] = px
+        trailY[into] = py
     }
 
     // ------------------------------------------------------------------ drawing
@@ -168,7 +175,7 @@ class Hud(private val density: Float) {
     }
 
     private fun shadowBitmap(w: Float, h: Float, radius: Float, color: Int, blur: Float): Bitmap {
-        val key = "${w.roundToInt()}x${h.roundToInt()}r${radius}c$color"
+        val key = (w.roundToInt().toLong() shl 48) or (h.roundToInt().toLong() shl 32) or ((radius * 16).roundToInt().toLong() shl 16) or (color.toLong() ushr 24 and 0xFF) or (blur.roundToInt().toLong() shl 8)
         shadowCache[key]?.let { return it }
         val pad = blur * 2
         val bmp = Bitmap.createBitmap(((w + 2 * pad) * density).roundToInt(), ((h + 2 * pad) * density).roundToInt(), Bitmap.Config.ARGB_8888)
@@ -228,7 +235,8 @@ class Hud(private val density: Float) {
         text.typeface = semibold; text.textSize = 26f; text.letterSpacing = -0.03f
         text.fontFeatureSettings = "tnum"
         text.color = fg
-        c.drawText(if (known) kmh.toString() else "–", cx, cy + 5, text)
+        if (kmh != kmhFor) { kmhFor = kmh; kmhText = if (known) kmh.toString() else "–" }
+        c.drawText(kmhText, cx, cy + 5, text)
         text.fontFeatureSettings = null
         text.typeface = medium; text.textSize = 10f; text.letterSpacing = 0.04f
         text.color = if (fast) fg.withAlpha(0.8) else k.onSurfaceVariant
@@ -278,7 +286,9 @@ class Hud(private val density: Float) {
         text.typeface = medium; text.textSize = 10f; text.color = k.onSurfaceVariant
         c.drawText("G", gx + 90, top + 6 + 3.5f, text)
         text.typeface = semibold; text.textSize = 13f; text.color = k.onSurface
-        c.drawText("%.1f".format(1 + f.az), gx + 90, mid + 4 + 4.5f, text)
+        val tenths = ((1 + f.az) * 10).roundToInt()
+        if (tenths != gFor) { gFor = tenths; gText = "%.1f".format(tenths / 10.0) }
+        c.drawText(gText, gx + 90, mid + 4 + 4.5f, text)
 
         // Water left, springing towards the real value; room at the right for the refill button
         val right = refill.left - 10
@@ -288,7 +298,7 @@ class Hud(private val density: Float) {
         c.drawText("%", right, card.centerY() + 17, text)
         text.textSize = 32f; text.color = k.onSurface; text.letterSpacing = -0.025f
         text.fontFeatureSettings = "tnum"
-        c.drawText(waterValue.roundToInt().coerceIn(0, 100).toString(), right - pctW - 1, card.centerY() + 17, text)
+        c.drawText(percents[waterValue.roundToInt().coerceIn(0, 100)], right - pctW - 1, card.centerY() + 17, text)
         text.typeface = medium; text.letterSpacing = 0.06f; text.textSize = 11f; text.color = k.onSurfaceVariant
         c.drawText("WATER", right, card.centerY() - 17, text)
         text.letterSpacing = 0f

@@ -6,6 +6,7 @@ import type { Calibration } from '../sim/calibration'
 import type { Forces, WaterModel } from '../sim/types'
 import type { Particles } from '../sim/particles'
 import { buzz, HAPTIC } from './haptics'
+import { chime, SPEED_LIMIT } from './chime'
 
 /** A spill episode lasts until this long (s) after the last drop leaves; the log uses the same window. */
 export const SPILL_HOLD = 0.9
@@ -18,7 +19,7 @@ const LABEL: Record<State, string> = {
 /** Full scale of the speed gauge, km/h: the car's top speed (50 m/s). */
 const SPEEDO_MAX = 180
 /** From this speed (km/h) the gauge glows red. */
-const SPEEDO_RED = 110
+const SPEEDO_RED = SPEED_LIMIT
 
 /**
  * The small amount of interface around the cup: title pill (opens Settings),
@@ -149,7 +150,7 @@ export class Hud {
     if (!instant && now0 - this.differsSince < 220) s = this.state
     if (s !== this.state) {
       // Haptic on the same frame the spill shows (only on devices that have one)
-      if (s === 'spill') buzz(HAPTIC.spill)
+      if (s === 'spill') { buzz(HAPTIC.spill); chime() }
       this.state = s
       this.differsSince = now0
       this.onState(LABEL[s])

@@ -45,10 +45,10 @@ OUT = ROOT / "docs" / "images"
 # Order = README order; the loop animation takes turns left to right.
 BUTTONS = [
     # file,              label,      value,              left,      colour,    base,      size,    icon
-    ("badge-release",    "Release",  "v3.0.2",           "#555",    "#2f86c8", "#12344f", "small", "github"),
+    ("badge-release",    "Release",  "v3.0.3",           "#555",    "#2f86c8", "#12344f", "small", "github"),
     ("badge-android",    "Android",  "11+",              "#555",    "#1f9d55", "#0f4a2a", "small", "android"),
     ("badge-kotlin",     "Kotlin",   ".kt",              "#555",    "#7f52ff", "#3b2577", "small", "kotlin"),
-    ("badge-tests",      "Tests",    "56/56",            "#555",    "#2ea44f", "#14532d", "small", None),
+    ("badge-tests",      "Tests",    "57/57",            "#555",    "#2ea44f", "#14532d", "small", None),
     ("badge-licence",    "Licence",  "MIT",              "#555",    "#3da639", "#1a4d1a", "small", "osi"),
     ("download-button",  "",         "Download APK",     "#073042", "#1f9d55", "#0f4a2a", "large", "android"),
 ]

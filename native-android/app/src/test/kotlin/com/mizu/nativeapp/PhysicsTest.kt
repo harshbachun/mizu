@@ -22,6 +22,7 @@ import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -319,5 +320,25 @@ class PhysicsTest {
         assertEquals(310, snapFill(310f))
         assertEquals(300, snapFill(305f)); assertEquals(310, snapFill(312f)); assertEquals(50, snapFill(20f))
         assertEquals(100, snapFill(102.4f)); assertEquals(85, snapFill(82.6f))
+    }
+
+    @Test fun `speed chime - rings at the limit, repeats, stops only below the clear speed`() {
+        val w = com.mizu.nativeapp.engine.SpeedWarning()
+        val dt = 1.0 / 60
+        fun run(kmh: Int, secs: Double) = (0 until (secs / dt).roundToInt()).count { w.step(kmh, dt) }
+        assertEquals(0, run(com.mizu.nativeapp.engine.SPEED_LIMIT - 1, 5.0))
+        assertTrue(w.step(com.mizu.nativeapp.engine.SPEED_LIMIT, dt))
+        val n = run(120, 6.0)
+        assertTrue("repeats every 1.2 s: $n in 6 s", n == 5 || n == 4)
+        assertTrue(run(com.mizu.nativeapp.engine.SPEED_CLEAR, 3.0) >= 2 && w.over)
+        assertTrue(run(com.mizu.nativeapp.engine.SPEED_CLEAR - 1, 3.0) == 0 && !w.over)
+        assertEquals(0, run(-1, 1.0))
+    }
+
+    @Test fun `speed chime - the sound is two notes, never clipped, about 0_8 s`() {
+        val pcm = com.mizu.nativeapp.engine.Chime.samples(44100)
+        assertTrue("length ${pcm.size}", pcm.size in 30000..40000)
+        val peak = pcm.maxOf { kotlin.math.abs(it.toInt()) }
+        assertTrue("peak $peak", peak in 8000..20000)
     }
 }

@@ -92,12 +92,15 @@ object Engine {
     var running = false; private set
     /** The car is moving: GPS above 10 km/h; off after 5 s below 3 km/h. The screen dims its controls. */
     var driving = false; private set
+    private val speedWarning = SpeedWarning()
     /** Physics time in the last tick, ms. */
     var physMs = 0.0; private set
     /** Called on the main thread after 10 minutes parked with no screen open. */
     var onIdle: (() -> Unit)? = null
 
     @Volatile private var fakeSpeed: Double? = null
+    /** Debug: draw parts the renderer skips (CupRenderer.PERF). */
+    @Volatile var perfSkip = 0
     @Volatile private var uiCount = 0
     private var startedOnce = false
     private var spillFrom = -1.0
@@ -132,6 +135,7 @@ object Engine {
         motion = MotionSensor(app.getSystemService(SensorManager::class.java))
         gps = GpsSpeed(app.getSystemService(LocationManager::class.java))
         Haptics.init(app)
+        Chime.init(prefs)
         fillMl = prefs.getInt("fillMl", FILL_DEFAULT).coerceIn(FILL_MIN, FILL_MAX)
         water.setFill(water.geometry.levelFor(fillMl.toDouble()))
         calibration.captureOffset = false
@@ -169,6 +173,13 @@ object Engine {
                     diag.log("Debug: speed ${if (kmh < 0) "from GPS" else "faked at ${kmh.roundToInt()} km/h"}", Diag.Kind.INFO)
                 }
             }, IntentFilter("com.mizu.nativeapp.FAKE_SPEED"), Context.RECEIVER_EXPORTED)
+            // adb shell am broadcast -a com.mizu.nativeapp.PERF --ei skip 2   (bit flags, see CupRenderer.PERF)
+            app.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    perfSkip = i.getIntExtra("skip", 0)
+                    diag.log("Debug: skipping draw parts $perfSkip", Diag.Kind.INFO)
+                }
+            }, IntentFilter("com.mizu.nativeapp.PERF"), Context.RECEIVER_EXPORTED)
         }
 
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName
@@ -297,6 +308,11 @@ object Engine {
 
         // Driving, for dimming the controls
         val kmh = car.speed * 3.6
+        // Over the speed limit: chime now and every 1.2 s until back under (on screen only)
+        val wasOver = speedWarning.over
+        if (speedWarning.step(if (kmh.isFinite()) kmh.roundToInt() else -1, dt) && visible) Chime.play()
+        if (speedWarning.over != wasOver)
+            diag.log(if (speedWarning.over) "Over $SPEED_LIMIT km/h: chiming" else "Back under the speed limit", if (speedWarning.over) Diag.Kind.WARN else Diag.Kind.INFO)
         if (!driving && kmh >= 10) { driving = true; diag.log("Driving: controls dimmed", Diag.Kind.INFO) }
         slowFor = if (driving && !(kmh >= 3)) slowFor + dt else 0.0
         if (driving && slowFor > 5) { driving = false; diag.log("Stopped: controls back", Diag.Kind.INFO) }
@@ -344,7 +360,7 @@ object Engine {
         val instant = s == State.SPILL || s == State.CALIBRATE || s == State.CALIBRATED
         if (!instant && clock - differsSince < 0.22) s = state
         if (s != state) {
-            if (s == State.SPILL && visible) Haptics.play(Haptics.Kind.SPILL)
+            if (s == State.SPILL && visible) { Haptics.play(Haptics.Kind.SPILL); Chime.play() }
             state = s
             differsSince = clock
             diag.log("State: ${s.label}", Diag.Kind.INFO)

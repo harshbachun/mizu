@@ -25,6 +25,7 @@ import com.mizu.nativeapp.ui.Controls
 import com.mizu.nativeapp.sim.Calibration
 import com.mizu.nativeapp.ui.Diag
 import com.mizu.nativeapp.ui.Hud
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -39,6 +40,14 @@ import kotlin.math.roundToInt
  * keeps the controls in step, and turns taps on the cup into calibration.
  */
 @SuppressLint("ViewConstructor")
+/** Water surface points (cup units) the adaptive frame rate watches. */
+private val PROBE_UV = doubleArrayOf(0.0, 0.0, 0.6, 0.0, -0.6, 0.0, 0.0, 0.6, 0.0, -0.6, 0.85, 0.0, -0.85, 0.0, 0.0, 0.85, 0.0, -0.85)
+private val PROBE_N = PROBE_UV.size / 2 + 7
+/** Scene px per cm (27) times the scene's zoom on a 1080 px wide screen (2.75). */
+private const val PX_PER_CM = 74.0
+/** Frame interval while nothing moves: 30 fps. */
+private const val CALM_FRAME_NS = 33_333_333L
+
 class MizuView(private val activity: MainActivity) : View(activity), Choreographer.FrameCallback, Controls.Host {
     private val e = Engine
     private val density = resources.displayMetrics.density
@@ -56,6 +65,13 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private var wasDriving = false
     private var controls: Controls? = null
     private var fillOpen = false
+
+    // Adaptive frame rate: a new frame every vsync (90 Hz on the A52) while anything on
+    // screen moves, 30 fps while nothing visibly changes (parked, water still)
+    private val probe = DoubleArray(PROBE_N)
+    private val drawn = DoubleArray(PROBE_N)
+    private var lastDrawNs = 0L
+    private var touching = false
 
     // Touch: a tap on the cup asks to calibrate
     private var cupDown: Triple<Float, Float, Long>? = null
@@ -138,11 +154,14 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         val dtMs = if (lastFrameNs == 0L) 0.0 else (frameTimeNanos - lastFrameNs) / 1e6
         lastFrameNs = frameTimeNanos
         val driving: Boolean
+        val moving: Boolean
         synchronized(e.lock) {
             val cal = if (e.calibration.phase == Calibration.Phase.SAMPLING) e.calibration.progress.toFloat() else -1f
             driving = e.driving
             hud.driving = driving
             hud.update(min(0.1, dtMs / 1000), e.felt, e.water, e.particles, cal, e.car.speed, reduceMotion)
+            sample()
+            moving = moving(driving)
         }
         // Views change outside the lock: the physics thread never waits on them
         controls?.frame(hud.dim, driving, hud.refillShown, hud.calProgress)
@@ -154,7 +173,33 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         }
         wasDriving = driving
         if (dtMs > 0) e.diag.frame(dtMs, e.physMs)
-        invalidate()
+        if (moving || frameTimeNanos - lastDrawNs >= CALM_FRAME_NS - 2_000_000) {
+            lastDrawNs = frameTimeNanos
+            System.arraycopy(probe, 0, drawn, 0, PROBE_N)
+            invalidate()
+        }
+    }
+
+    /**
+     * Fills [probe] with where things will be drawn, roughly in screen pixels: the
+     * water surface at a few points, the view's tilt and bob, the g-meter. Under the lock.
+     */
+    private fun sample() {
+        val w = e.water
+        var i = 0
+        for (k in PROBE_UV.indices step 2) probe[i++] = (w.level + w.height(PROBE_UV[k], PROBE_UV[k + 1])) * PX_PER_CM
+        val car = e.car
+        probe[i++] = car.pitch * 126; probe[i++] = car.roll * 40; probe[i++] = car.heave * 1.7; probe[i++] = car.heading * 20
+        val f = e.felt
+        probe[i++] = f.ax * 110; probe[i++] = f.ay * 110; probe[i] = f.az * 63
+    }
+
+    /** Anything moved more than a third of a pixel since the last drawn frame, or is moving by itself. */
+    private fun moving(driving: Boolean): Boolean {
+        if (driving || touching || fillOpen || hud.animating || e.particles.drops.isNotEmpty() ||
+            e.calibration.phase == Calibration.Phase.SAMPLING || (e.car.speed.isFinite() && e.car.speed > 0.5)) return true
+        for (k in 0 until PROBE_N) if (abs(probe[k] - drawn[k]) > 0.33) return true
+        return false
     }
 
     override fun onDraw(c: Canvas) {
@@ -162,9 +207,11 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         synchronized(e.lock) {
             c.save()
             c.scale(zoom, zoom)
+            renderer.PERF = e.perfSkip
+            renderer.zoom = zoom
             renderer.draw(c, e.car, e.water, e.particles, theme)
             c.restore()
-            if (controls != null) {
+            if (controls != null && (e.perfSkip and 32) == 0) {
                 c.save()
                 c.scale(density, density)
                 hud.draw(c, e.felt)
@@ -181,6 +228,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         val zoom = width / SCENE_W
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                touching = true
                 cupDown = null
                 when {
                     fillOpen -> toggleFill(false) // a tap outside closes the panel, and does nothing else
@@ -193,12 +241,13 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
                 if (cd != null && hypot(ev.x / zoom - cd.first, ev.y / zoom - cd.second) >= 10) cupDown = null
             }
             MotionEvent.ACTION_UP -> {
+                touching = false
                 // A deliberate tap on the cup: starts and ends on it, under 10 pt and 600 ms
                 val cd = cupDown
                 if (cd != null && ev.eventTime - cd.third < 600 && renderer.hitCup(ev.x / zoom, ev.y / zoom)) askToCalibrate()
                 cupDown = null
             }
-            MotionEvent.ACTION_CANCEL -> cupDown = null
+            MotionEvent.ACTION_CANCEL -> { cupDown = null; touching = false }
         }
         return true
     }
@@ -282,7 +331,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
 
     fun askToCalibrate() {
         if (dialog != null || e.driving || e.calibration.phase == Calibration.Phase.SAMPLING) return
-        dialog = MaterialAlertDialogBuilder(controls?.context ?: context)
+        dialog = MaterialAlertDialogBuilder(controls?.context ?: context, R.style.ThemeOverlay_Mizu_Dialog_PrimaryAction)
             .setTitle("Calibrate Mizu?")
             .setMessage("Stop the car and keep the phone still in its mount for a moment. Mizu will measure how the phone sits and treat that as level.")
             .setNegativeButton("Cancel", null)

@@ -24,6 +24,7 @@ const { frameFromGravity, toForces, MotionSensor, G } = await load('/src/input/m
 const { SensorCar } = await load('/src/vehicle/sensorCar.ts')
 const { DriveStats, driveText } = await load('/src/vehicle/driveStats.ts')
 const { snapFill, FILL_MARKS } = await load('/src/ui/fill.ts')
+const { SpeedWarning, SPEED_LIMIT, SPEED_CLEAR, CHIME_EVERY } = await load('/src/ui/chime.ts')
 
 const DT = 1 / 120
 /** Smooth 0→1 over T seconds, like a real car's lag, so tests don't hit the water with a step. */
@@ -664,6 +665,19 @@ test('fill slider: drags snap onto the 50 ml marks, the ends stay reachable', ()
   ok(snapFill(310) === 310, '310 reachable')
   ok(snapFill(305) === 300 && snapFill(312) === 310 && snapFill(20) === 50, 'clamped and rounded')
   ok(snapFill(102.4) === 100 && snapFill(82.6) === 85, 'rounds to 5 ml before snapping')
+})
+
+test('speed chime: rings at the limit, repeats, stops only below the clear speed', () => {
+  const w = new SpeedWarning(), dt = 1 / 60
+  const run = (kmh, secs) => { let n = 0; for (let i = 0; i < Math.round(secs / dt); i++) if (w.step(kmh, dt)) n++; return n }
+  ok(run(SPEED_LIMIT - 1, 5) === 0, 'quiet under the limit')
+  ok(w.step(SPEED_LIMIT, dt) === true, 'rings the moment it reaches the limit')
+  const n = run(SPEED_LIMIT + 10, 6)
+  ok(n === Math.floor(6 / CHIME_EVERY) || n === Math.floor(6 / CHIME_EVERY) - 1, `repeats every ${CHIME_EVERY} s: ${n} in 6 s`)
+  ok(run(SPEED_CLEAR, 3) >= 2 && w.over, 'still warning between the clear speed and the limit')
+  ok(run(SPEED_CLEAR - 1, 3) === 0 && !w.over, 'stops below the clear speed')
+  ok(run(SPEED_LIMIT - 1, 3) === 0, 'and needs the limit again to restart')
+  ok(run(NaN, 1) === 0 && !w.over, 'unknown speed is quiet')
 })
 
 // ---------------------------------------------------------------- run

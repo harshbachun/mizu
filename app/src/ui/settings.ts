@@ -1,4 +1,5 @@
 import { driveText, type DriveSummary } from '../vehicle/driveStats'
+import { sounds, SPEED_LIMIT } from './chime'
 
 /** A drive kept in the browser's storage, with its own log. */
 export interface SavedDrive {
@@ -111,6 +112,7 @@ const ICONS = {
   location: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z',
   dim: 'M20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69zM12 18V6c3.31 0 6 2.69 6 6s-2.69 6-6 6z',
   log: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
+  sound: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
   info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
   back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   chevron: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
@@ -225,6 +227,10 @@ export class Settings {
     this.footer('The Android app, Mizu 水, keeps watching the cup and recording drives with the app closed or the screen off, and shows a notification while it does. A web page can\'t: here, tracking stops when the page is hidden.')
 
     const driving = this.section('While driving')
+    this.row(driving, {
+      title: 'Warning chime', icon: 'sound', sub: `When water spills, and every second or so above ${SPEED_LIMIT} km/h`,
+      toggle: { on: sounds.on, changed: (on) => { sounds.on = on; this.host.log(`Warning chime ${on ? 'on' : 'off'} in Settings`) } },
+    })
     this.row(driving, { title: 'Controls dim above 10 km/h', icon: 'dim', sub: this.host.sensorMode ? 'The buttons fade and ignore taps until you\'ve stopped for 5 seconds.' : 'On a phone in a car. The keyboard car in the preview leaves the controls on.' })
 
     const diag = this.section('Diagnostics')
@@ -326,8 +332,8 @@ export class Settings {
     this.body.append(p)
   }
 
-  private row(card: HTMLElement, o: { title: string; sub?: string; value?: string; accent?: boolean; icon?: Icon; go?: () => void }) {
-    const el = document.createElement(o.go ? 'button' : 'div')
+  private row(card: HTMLElement, o: { title: string; sub?: string; value?: string; accent?: boolean; icon?: Icon; go?: () => void; toggle?: { on: boolean; changed: (on: boolean) => void } }) {
+    const el = document.createElement(o.go || o.toggle ? 'button' : 'div')
     el.className = 'set-row' + (o.accent ? ' accent' : '')
     if (o.go) {
       ;(el as HTMLButtonElement).type = 'button'
@@ -357,6 +363,22 @@ export class Settings {
       c.className = 'set-chev'
       c.textContent = '›'
       el.append(c, icon('chevron', 'set-chev-icon'))
+    }
+    // A switch row: the whole row is the switch, tapping anywhere flips it
+    const tg = o.toggle
+    if (tg) {
+      let on = tg.on
+      ;(el as HTMLButtonElement).type = 'button'
+      el.setAttribute('role', 'switch')
+      el.setAttribute('aria-checked', String(on))
+      const knob = document.createElement('span')
+      knob.className = 'set-switch'
+      el.append(knob)
+      el.addEventListener('click', () => {
+        on = !on
+        el.setAttribute('aria-checked', String(on))
+        tg.changed(on)
+      })
     }
     card.append(el)
     return sub

@@ -10,6 +10,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Region
+import android.graphics.RenderNode
 import android.graphics.Shader
 import com.mizu.nativeapp.sensors.SensorCar
 import com.mizu.nativeapp.sim.Drop
@@ -19,10 +20,13 @@ import com.mizu.nativeapp.sim.ShallowWater
 import com.mizu.nativeapp.sim.Z_CONSOLE
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -63,6 +67,8 @@ private fun rgba(r: Int, g: Int, b: Int, a: Double) = Color.argb((a * 255 + 0.5)
  * (cel-style) and painted back to front in one drawVertices call.
  */
 class CupRenderer {
+    /** Debug builds: parts to skip, for measuring their GPU cost (1 scenery, 2 water layer, 4 clip, 8 dash/holder/cup, 16 water). */
+    @Volatile var PERF = 0
     /** Scene height in points: the screen's height at 393 points across. */
     var sceneH = 852f
         private set
@@ -70,6 +76,7 @@ class CupRenderer {
     var motion = 1f
     /** See-through cup: clear plastic walls, the whole water body visible. */
     var clear = false
+        set(v) { if (field != v) { field = v; invalidateLayers() } }
 
     private val scenery = Scenery(DASH_TOP)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -91,6 +98,8 @@ class CupRenderer {
     private val order: IntArray
     private val verts = FloatArray(NR * NA * 12)
     private val vcols = IntArray(NR * NA * 6)
+    private val bodyV = FloatArray(NA * 12)
+    private val bodyPaint = Paint() // no anti-aliasing: drawVertices
     private val overLip = DoubleArray(LIP_SAMPLES)
     private var tiltU = 0.0
     private var tiltV = 0.0
@@ -116,6 +125,51 @@ class CupRenderer {
     private val streaks = ArrayList<Triple<LinearGradient, FloatArray, Float>>()
     private val hitRegion = Region()
     private var builtFor = -1f
+
+    /** Device pixels per scene point: the scene is drawn scaled by this. */
+    var zoom = 1f
+    /**
+     * Parts that never change between frames (dash and holder, the cup and console,
+     * the see-through cup's front), drawn once into GPU layers and then only moved.
+     * Drawn afresh each frame, their anti-aliased outlines were rasterised on the CPU
+     * and uploaded again every frame: the head bob moved them by a fraction of a pixel.
+     */
+    private val backLayer = Layer("mizu-dash")
+    private val cupLayer = Layer("mizu-cup")
+    private val frontLayer = Layer("mizu-cup-front")
+    private var layersH = -1f
+    private var layersZoom = -1f
+    private var layersTheme: Theme? = null
+
+    private class Layer(name: String) {
+        val node = RenderNode(name).apply { setUseCompositingLayer(true, null) }
+        var top = 0f
+        var valid = false
+    }
+
+    /** Draw `layer`, recording it with `draw` first if it's stale. Scene rows `top`..`bottom`. */
+    private inline fun cached(c: Canvas, layer: Layer, top: Float, bottom: Float, draw: (Canvas) -> Unit) {
+        if (!c.isHardwareAccelerated) { draw(c); return }
+        val n = layer.node
+        if (!layer.valid || !n.hasDisplayList()) {
+            val t0 = floor(top * zoom) / zoom
+            val wPx = ceil(SCENE_W * zoom).toInt()
+            val hPx = ceil((bottom - t0) * zoom).toInt()
+            n.setPosition(0, 0, wPx, hPx)
+            val rc = n.beginRecording(wPx, hPx)
+            rc.scale(zoom, zoom)
+            rc.translate(0f, -t0)
+            draw(rc)
+            n.endRecording()
+            layer.top = t0
+            layer.valid = true
+        }
+        c.save()
+        c.translate(0f, layer.top)
+        c.scale(1 / zoom, 1 / zoom)
+        c.drawRenderNode(n)
+        c.restore()
+    }
 
     init {
         val keys = ArrayList<Pair<Int, Double>>(NR * NA)
@@ -259,20 +313,31 @@ class CupRenderer {
 
     fun draw(c: Canvas, car: SensorCar, water: ShallowWater, particles: Particles, theme: Theme) {
         build(water)
+        val pf = PERF
+        if (layersH != sceneH || layersZoom != zoom || layersTheme !== theme) {
+            layersH = sceneH; layersZoom = zoom; layersTheme = theme
+            invalidateLayers()
+        }
         c.save()
-        // Head bob from road texture
-        c.translate(0f, (car.forces.az * 2.2 * motion).toFloat())
-        scenery.draw(c, car, theme, motion)
-        drawDash(c, theme)
-        val holderR = water.radiusAt(Z_CONSOLE) + HOLDER_PAD
-        drawHolder(c, holderR)
+        // Head bob from road texture, in whole screen pixels so the cached layers stay crisp
+        c.translate(0f, (car.forces.az * 2.2 * motion * zoom).roundToInt() / zoom)
+        if ((pf and 1) == 0) scenery.draw(c, car, theme, motion, zoom)
+        val g = water.geometry
+        val cupTop = py(0.0, g.height) - (g.rTop * S * SIN).toFloat() - 12
+        if ((pf and 8) == 0) cached(c, backLayer, DASH_TOP - 31, sceneH) {
+            drawDash(it, theme)
+            drawHolder(it, water.radiusAt(Z_CONSOLE) + HOLDER_PAD)
+        }
         drawDrops(c, particles.drops, behind = true)
-        drawCup(c, water)
-        drawWater(c, water)
-        if (clear) {
-            drawGlassFront(c)
+        if ((pf and 8) == 0) cached(c, cupLayer, cupTop, sceneH) {
+            drawCup(it, water)
+            if (!clear) drawOpening(it)
+        }
+        if ((pf and 16) == 0) drawWater(c, water)
+        if (clear && (pf and 8) == 0) cached(c, frontLayer, cupTop, sceneH) {
+            drawGlassFront(it)
             // X-ray: the console still sits in front, but you can see the water through it
-            drawConsole(c, 0.42)
+            drawConsole(it, 0.42)
         }
         drawRim(c, water)
         drawDrops(c, particles.drops, behind = false)
@@ -406,15 +471,22 @@ class CupRenderer {
         c.drawPath(body, stroke)
     }
 
+    /** The cup's inner wall, seen through the opening (the water goes over it). */
+    private fun drawOpening(c: Canvas) {
+        fill.alpha = 255
+        fill.shader = openingFill
+        c.drawPath(opening, fill)
+        fill.shader = null
+    }
+
+    /** Record the cached layers again on their next draw. */
+    fun invalidateLayers() {
+        backLayer.valid = false; cupLayer.valid = false; frontLayer.valid = false
+    }
+
     private fun drawWater(c: Canvas, water: ShallowWater) {
         val g = water.geometry
         val cap = g.height + 0.3
-        if (!clear) {
-            fill.alpha = 255
-            fill.shader = openingFill
-            c.drawPath(opening, fill)
-            fill.shader = null
-        }
 
         // Mesh vertices
         for (ri in 0..NR) {
@@ -435,8 +507,8 @@ class CupRenderer {
         }
 
         c.save()
-        if (!clear) c.clipPath(opening)
-        c.saveLayerAlpha(box, if (clear) 230 else 237)
+        if (!clear && (PERF and 4) == 0) c.clipPath(opening)
+        if ((PERF and 2) == 0) c.saveLayerAlpha(box, if (clear) 230 else 237) else c.save()
         if (clear) drawWaterBody(c, water)
 
         // Base fill under the quads
@@ -529,26 +601,19 @@ class CupRenderer {
             fx[ai] = px(rB * cos(a))
             fy[ai] = py(rB * sin(a), 0.0)
         }
-        // One path, one fill. Every strip is wound the same way (positive area), so
-        // with the non-zero rule overlapping front and back strips add up.
-        path.rewind()
+        // Two triangles per strip, drawn by the GPU (as one path its outline was rasterised
+        // on the CPU every frame). The fill is opaque, so where front and back strips overlap
+        // it doesn't matter that both are drawn; the layer's alpha applies once, after.
+        var v = 0
         for (ai in 0 until NA) {
             val bi = (ai + 1) % NA
             val t0 = NR * NA + ai
             val t1 = NR * NA + bi
-            val area = (fx[ai] * fy[bi] - fx[bi] * fy[ai]) + (fx[bi] * sy[t1] - sx[t1] * fy[bi]) +
-                (sx[t1] * sy[t0] - sx[t0] * sy[t1]) + (sx[t0] * fy[ai] - fx[ai] * sy[t0])
-            if (area >= 0) {
-                path.moveTo(fx[ai], fy[ai]); path.lineTo(fx[bi], fy[bi]); path.lineTo(sx[t1], sy[t1]); path.lineTo(sx[t0], sy[t0])
-            } else {
-                path.moveTo(sx[t0], sy[t0]); path.lineTo(sx[t1], sy[t1]); path.lineTo(fx[bi], fy[bi]); path.lineTo(fx[ai], fy[ai])
-            }
-            path.close()
+            bodyV[v++] = fx[ai]; bodyV[v++] = fy[ai]; bodyV[v++] = fx[bi]; bodyV[v++] = fy[bi]; bodyV[v++] = sx[t1]; bodyV[v++] = sy[t1]
+            bodyV[v++] = fx[ai]; bodyV[v++] = fy[ai]; bodyV[v++] = sx[t1]; bodyV[v++] = sy[t1]; bodyV[v++] = sx[t0]; bodyV[v++] = sy[t0]
         }
-        fill.alpha = 255
-        fill.shader = sideGrad
-        c.drawPath(path, fill)
-        fill.shader = null
+        bodyPaint.shader = sideGrad
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, v, bodyV, 0, bodyV, 0, null, 0, null, 0, 0, bodyPaint)
         // Deeper water is darker; light near the surface. Over the body only.
         val topY = py(0.0, water.level)
         val floorY = py(0.0, 0.0) + (rB * S * SIN).toFloat()

@@ -8,6 +8,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatActivity
+import com.mizu.nativeapp.engine.Chime
+import com.mizu.nativeapp.engine.SPEED_LIMIT
 import com.mizu.nativeapp.engine.Engine
 import com.mizu.nativeapp.sensors.DriveSummary
 import com.mizu.nativeapp.ui.Page
@@ -103,6 +105,11 @@ class SettingsActivity : AppCompatActivity() {
 
         // Driving
         val driving = p.section("While driving")
+        p.switchRow(driving, "Warning chime", "When water spills, and every second or so above $SPEED_LIMIT km/h",
+            R.drawable.ic_sound, Chime.on) { on ->
+            Engine.prefs.edit().putBoolean(Chime.PREF, on).apply()
+            Engine.diag.log("Warning chime ${if (on) "on" else "off"} in Settings")
+        }
         p.row(driving, "Controls dim above 10 km/h", "The buttons fade and ignore taps until you've stopped for 5 seconds.", icon = R.drawable.ic_dim)
 
         // Diagnostics

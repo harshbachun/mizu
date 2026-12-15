@@ -576,3 +576,40 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
 - **Contents:** the slider's magnetic 50 ml marks and the haptics fix (both above).
 - **Also:** README version, download line and test count (56), and the release and tests badges regenerated with `tools/make_badges.py` (the other badges kept, as only their font timestamp changed).
 - **Checks:** web tsc, 56/56 tests, build; native clean build, 20/20 tests, lint 39 warnings, no errors, release build. Installed on the A52 as an update (3.0.2, versionCode 7): launches, the water panel and Back work, slider pulses in the vibration log, no crashes.
+
+## Calibrate dialog: Calibrate as the primary action
+15 Dec. Native and web. Released in 3.0.3.
+- **Asked for:** on the phone, Calibrate should stand out as the primary action.
+- **Before (A52):** Cancel and Calibrate were identical blue text buttons (the Expressive dialog default).
+- **Native:** a `ThemeOverlay.Mizu.Dialog.PrimaryAction` overlay (`res/values/themes.xml`) makes the positive button a filled Expressive button (`Widget.Mizu.Dialog.FilledButton`), used only by the calibrate dialog in `MizuView.askToCalibrate`. The Delete dialog is unchanged.
+- **Web:** in the Android frame the alert's `default` button (only Calibrate uses it) is a filled primary pill; the iPhone frame keeps its bold iOS default.
+- **Checks:** native 20/20 tests, lint 39 warnings, no errors, release build. On the A52 the dialog shows a filled light-blue "Calibrate" pill beside a text "Cancel"; tapping Calibrate calibrated (the double pulse followed). Web: checked in the preview's Android frame, dark theme.
+- **Not checked:** light theme on the phone and in the preview.
+
+## Warning chime for spills and speeding
+15 Dec. Native and web. Released in 3.0.3.
+- **Asked for:** the AE86's speed chime for spills and speeding. **Looked up:** Japanese cars from 1974 to the late 1980s had to chime above about 105 km/h. Early ones had a small metal bar struck by an electromagnet ("kin-kon"), later ones an electronic buzzer. The rule was dropped in the late 1980s (Toyota stopped with the 1987 Corolla). The user then chose not to copy that sound: "find an appropriate warning sound".
+- **Made:** an original two-tone chime made in code (B5 → G5, soft sine tones with a quiet octave, 6 ms attack, fading over 0.6 s). It plays once per spill, and every 1.2 s from 110 km/h (as the gauge shows it) until the speed drops below 107. On screen only. Native uses an AudioTrack with USAGE_GAME (media volume); the web uses WebAudio after the first touch. There's a Settings switch, "Warning chime", on by default (native pref `sounds`, web `mizu.sounds`). The gauge's red point uses the same SPEED_LIMIT constant.
+- **Checks:** web tsc, 57/57 tests (new: speed chime timing). Native: 22/22 tests (new: timing; the sound is 0.84 s and doesn't clip). Lint: 40 warnings, the new one a UseKtx note like the existing ones. Release build.
+- **A52 (debug build, fake speed 115 km/h):** the audio log shows Mizu's USAGE_GAME player starting at 48.28, 49.46, 50.66 and 51.88 s (1.2 s apart), then nothing after the speed was set to 100. The phone's speaker media volume was 0, so Android muted it: nobody has heard it on the phone yet. Settings shows the switch. The release build went back on afterwards.
+- **Web preview:** at 115 km/h for 3 s, 3 chimes; none after slowing to 90. The switch toggles and saves.
+- **Not checked:** how it sounds and how loud it is (needs media volume up), a real spill chime on the phone, and the iPhone frame's switch look.
+
+## Performance and heat on the A52
+15 Dec. Native. Released in 3.0.3.
+- **Asked for:** optimise for the A52 (90 Hz screen), look at temperature, fix what's possible.
+- **Phone:** Snapdragon 720G (2× 2.3 GHz + 6× 1.8 GHz), Adreno 618, 1080×2400, 60/90 Hz modes, running at 90.
+- **Baseline (release, parked on the desk, on USB, 3 min):** 90.6 fps, process CPU 135% of one core, GPU 9–10 ms a frame. AP (chip) sensor 43.6 → 44.2 °C, skin 36.6 → 37.4 °C. Garbage collection alone took about 7% of a core.
+- **Found, with a debug switch that skips draw parts and an atrace:** turning off the whole scene only cut GPU time from 9 to 7 ms, so the GPU wasn't really the limit. But 9 textures were rasterised on the CPU and uploaded every frame: the anti-aliased mountain ridges (1740 px wide), the road, the guard rail, the cup and the see-through water column. The head bob moved them all by a fraction of a pixel, so nothing could be reused. Dimmed buttons each got an offscreen layer every frame. The HUD formatted strings and made objects every frame.
+- **Fixed:** an adaptive frame rate (90 fps while anything moves, 30 fps while nothing visibly changes); static parts in cached GPU layers; the ridges as a layer redrawn only on heading changes; the road, rail and water column as GPU triangles and lines; the head bob in whole pixels; a hardware layer for dimmed buttons; no per-frame strings or objects in the HUD.
+- **While driving (debug build, fake 60 km/h, 12 s windows), CPU per thread:** render 66 → 53%, the two helper threads (the CPU-drawn shapes) 27 + 26 → 2 + 2%, UI about 50% either way, physics about 18%. Total about 186% → 129%. Still 90 fps, GPU about 10 ms.
+- **Parked (release, 3 min, same conditions):** 30 fps, process CPU 135% → 90%. The AP sensor fell 40.2 → 36.5 °C and skin 36.7 → 34.5 °C while Mizu ran, against 44 / 37.4 °C before. With the water column fix too (2 min): CPU 68%, AP 35.6 °C, the same as the phone idle.
+- **Checks:** native 22/22 tests, lint 43 warnings (3 new, of kinds already present), release build, no crashes. The scene looks the same in before/after screenshots.
+- **Not checked:** a real drive (fake speed only), the light theme, and the opaque cup, which the measurements didn't use (see-through was on). The 30 fps calm mode means a still scene's first moving frame can come up to 33 ms late.
+
+## Released as 3.0.3
+16 Dec. Native 3.0.3 (versionCode 8); web to 3.0.3.
+- **Contents:** Calibrate as the dialog's primary action, the warning chime (spills, and 110 km/h with the red gauge), and the performance and heat work.
+- **Also:** README and badges to 3.0.3 and 57/57 tests.
+- **Checks:** web tsc, 57/57 tests, build; native clean build, 22/22 tests, lint 44 warnings, no errors, release build. Installed on the A52 as an update (3.0.3, versionCode 8): launches to the main screen, no crashes. APK sha256 `8c786228…`.
+- **Still not checked:** a real drive with the new frame pacing, the chime by ear, the light theme and the opaque cup.
