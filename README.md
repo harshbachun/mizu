@@ -10,7 +10,7 @@
 [![Tests](https://img.shields.io/badge/tests-55%20passing-brightgreen)](#development)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-<img src="docs/images/demo-spill.gif" alt="Mizu demo at night: speeding up to 89 km/h, swerving until water splashes over the rim and the cup drops to 96%, then braking" width="270">
+<img src="docs/images/demo-spill-v2.gif" alt="Mizu demo at night: speeding up to 89 km/h, swerving until water splashes over the rim and the cup drops to 96%, then braking" width="270">
 
 ### [⬇ Download Mizu for Android](https://github.com/harshbachun/mizu/releases/latest)
 
@@ -32,11 +32,11 @@ Mizu turns this simple idea into an interactive driving experience, using simula
 - **It's fun.** Try to finish a drive without losing a drop.
 
 <p align="center">
-  <img src="docs/images/android-main-night.png" alt="Main driving screen at night: the cup sits full in the cup holder" width="240">
+  <img src="docs/images/android-main-night-v2.png" alt="Main driving screen at night: the cup sits full in the cup holder" width="240">
   &nbsp;
-  <img src="docs/images/android-spill.png" alt="Water splashing over the rim during a hard swerve at 60 km/h" width="240">
+  <img src="docs/images/android-spill-v2.png" alt="Water splashing over the rim during a hard swerve at 60 km/h" width="240">
   &nbsp;
-  <img src="docs/images/android-main-day.png" alt="Main driving screen in the day theme" width="240">
+  <img src="docs/images/android-main-day-v2.png" alt="Main driving screen in the day theme" width="240">
 </p>
 
 ## Features
@@ -80,7 +80,7 @@ The web application includes a simulated driving environment.
 Add `?app` to the URL to open the full-screen app layout.
 
 <p align="center">
-  <img src="docs/images/web-preview.png" alt="Web preview: the app in an iPhone frame beside the keyboard and Xbox controller legend" width="640">
+  <img src="docs/images/web-preview-v2.png" alt="Web preview: the app in an iPhone frame beside the keyboard and Xbox controller legend" width="640">
 </p>
 
 ### iPhone
