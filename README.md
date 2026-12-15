@@ -10,7 +10,7 @@
 [![Tests](https://img.shields.io/badge/tests-55%20passing-brightgreen)](#development)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-<img src="docs/images/demo-spill.gif" alt="Mizu demo: speeding up to 60 km/h, swerving until the water spills over the rim, then braking" width="270">
+<img src="docs/images/demo-spill.gif" alt="Mizu demo at night: speeding up to 89 km/h, swerving until water splashes over the rim and the cup drops to 96%, then braking" width="270">
 
 ### [⬇ Download Mizu for Android](https://github.com/harshbachun/mizu/releases/latest)
 
