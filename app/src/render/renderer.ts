@@ -64,6 +64,13 @@ export const C = {
 }
 export const DEFAULT_C = { ...C }
 
+/** The Settings switch: the sky, road and windscreen behind the dash, on unless turned off. */
+const SCENERY_KEY = 'mizu.scenery'
+export const scenery = {
+  get on() { return localStorage.getItem(SCENERY_KEY) !== '0' },
+  set on(v: boolean) { localStorage.setItem(SCENERY_KEY, v ? '1' : '0') },
+}
+
 /** Moves and sizes for the scene, in scene points (393 across) and a size factor. */
 export const LAYOUT = { cupX: 0, cupY: 0, cupScale: 1, dashY: 0 }
 export const DEFAULT_LAYOUT = { ...LAYOUT }
@@ -209,7 +216,12 @@ export class Renderer {
     this.shake = shake
     ctx.translate(0, shake)
 
-    drawScenery(ctx, vehicle, DASH_TOP, this.motion)
+    if (scenery.on) drawScenery(ctx, vehicle, DASH_TOP, this.motion)
+    else {
+      // Scenery off: a plain backdrop in the roof's colour (near black, or light grey by day)
+      ctx.fillStyle = theme().roof
+      ctx.fillRect(0, -10, W, H + 20)
+    }
     this.drawDash()
 
     const holderR = water.radiusAt(Z_CONSOLE) + HOLDER_PAD

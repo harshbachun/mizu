@@ -82,11 +82,13 @@ class CupRenderer {
         private set
     /** 0..1: scales camera shake and body motion (0 when system animations are off). */
     var motion = 1f
+    /** Settings → Scenery: the sky, road and windscreen; off, a plain backdrop in the roof's colour. */
+    var scenery = true
     /** See-through cup: clear plastic walls, the whole water body visible. */
     var clear = false
         set(v) { if (field != v) { field = v; invalidateLayers() } }
 
-    private val scenery = Scenery(DASH_TOP)
+    private val landscape = Scenery(DASH_TOP)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
     private val plain = Paint() // drawVertices: no anti-aliasing, so neighbouring triangles leave no seams
@@ -339,7 +341,8 @@ class CupRenderer {
         c.save()
         // Head bob from road texture, in whole screen pixels so the cached layers stay crisp
         c.translate(0f, (car.forces.az * 2.2 * motion * zoom).roundToInt() / zoom)
-        if ((pf and 1) == 0) scenery.draw(c, car, theme, motion, zoom)
+        if (!scenery) c.drawColor(theme.roof)
+        else if ((pf and 1) == 0) landscape.draw(c, car, theme, motion, zoom)
         val g = water.geometry
         val cupTop = py(0.0, g.height) - (g.rTop * S * SIN).toFloat() - 12
         if ((pf and 8) == 0) cached(c, backLayer, DASH_TOP - 31, sceneH) {

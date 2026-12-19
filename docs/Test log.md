@@ -665,3 +665,12 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
 - **Baked:** the cup base 676 → 589, scale 27 → 29.97 px/cm, dash top 392 → 334 (scene points), in `render/renderer.ts` (`BASE_Y0`, `S0`, `DASH_TOP0`) and `render/CupRenderer.kt` (`BASE_Y`, `S`, `DASH_TOP`). The native motion probe's `PX_PER_CM` now follows `S` (×2.75 = 82.4, was 74). The saved design was cleared from the preview's browser so it doesn't apply twice.
 - **Checked:** the preview with no saved design looks the same as with it (Android frame, 412 × 917). On the A52 (scene 393 × 873) the cup and dash sit the same. Tapping the cup still asks to calibrate.
 - **Checks:** web tsc, 57/57 tests, build; native 22/22 tests, lint 46 warnings, no errors, release build. Installed on the A52 over the earlier 3.0.4 (same versionCode). APK sha256 `a3e8d4cf…`.
+
+## Scenery switch in Settings (both apps)
+19 Dec. Native still 3.0.4 (versionCode 9), not released.
+- **Asked for:** "make the scenery optional in settings".
+- **Built:** a Scenery switch under Settings › While driving, in both apps. Off: the theme's roof colour fills the backdrop and the scenery isn't drawn. Native icon: `ic_landscape`.
+- **Checked on the A52:** turned it off in Settings, and Back showed the plain backdrop with the dash, holder and cup as before. Turned it back on and the sky and road returned. Left on.
+- **Checked in the preview:** the switch shows in Settings, sets `mizu.scenery` to 0, and the scene shows the plain backdrop. Reset afterwards.
+- **Checks:** web tsc, 57/57 tests, build; native 22/22 tests, lint 47 warnings (one more UseKtx `prefs.edit`, the same as the chime row), no errors. APK sha256 `7f75b773…`.
+- **Not checked:** the light theme with scenery off, and CPU use with scenery off (it should be lower while driving).

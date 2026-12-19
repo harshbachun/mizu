@@ -110,6 +110,11 @@ class SettingsActivity : AppCompatActivity() {
             Engine.prefs.edit().putBoolean(Chime.PREF, on).apply()
             Engine.diag.log("Warning chime ${if (on) "on" else "off"} in Settings")
         }
+        p.switchRow(driving, "Scenery", "The sky, road and windscreen behind the cup. Off: a plain background",
+            R.drawable.ic_landscape, Engine.prefs.getBoolean(PREF_SCENERY, true)) { on ->
+            Engine.prefs.edit().putBoolean(PREF_SCENERY, on).apply()
+            Engine.diag.log("Scenery ${if (on) "on" else "off"} in Settings")
+        }
         p.row(driving, "Controls dim above 10 km/h", "The buttons fade and ignore taps until you've stopped for 5 seconds.", icon = R.drawable.ic_dim)
 
         // Diagnostics

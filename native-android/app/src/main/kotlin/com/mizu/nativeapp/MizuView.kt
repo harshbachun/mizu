@@ -45,6 +45,9 @@ import kotlin.math.roundToInt
 private val PROBE_UV = doubleArrayOf(0.0, 0.0, 0.6, 0.0, -0.6, 0.0, 0.0, 0.6, 0.0, -0.6, 0.85, 0.0, -0.85, 0.0, 0.0, 0.85, 0.0, -0.85)
 /** Plus the car and g-meter (7) and the HUD's speed and refill button (2). */
 private val PROBE_N = PROBE_UV.size / 2 + 9
+/** Settings → Scenery (on unless turned off). */
+const val PREF_SCENERY = "scenery"
+
 /** Scene px per cm ([S]) times the scene's zoom on a 1080 px wide screen (2.75). */
 private const val PX_PER_CM = S * 2.75
 /** While nothing moves, look for motion about 30 times a second instead of every vsync. */
@@ -128,6 +131,8 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     // ------------------------------------------------------------------ lifecycle
 
     fun resume() {
+        // Settings may have changed it while Mizu was in the background
+        renderer.scenery = e.prefs.getBoolean(PREF_SCENERY, true)
         if (running) return
         running = true
         calm = false
