@@ -48,7 +48,7 @@ BUTTONS = [
     ("badge-release",    "Release",  "v3.0.3",           "#555",    "#2f86c8", "#12344f", "small", "github"),
     ("badge-android",    "Android",  "11+",              "#555",    "#1f9d55", "#0f4a2a", "small", "android"),
     ("badge-kotlin",     "Kotlin",   ".kt",              "#555",    "#7f52ff", "#3b2577", "small", "kotlin"),
-    ("badge-licence",    "Licence",  "MIT",              "#555",    "#3da639", "#1a4d1a", "small", "law"),
+    ("badge-mit",        "Licence",  "MIT",              "#555",    "#3da639", "#1a4d1a", "small", "law"),
     ("download-button",  "",         "Download APK",     "#073042", "#1f9d55", "#0f4a2a", "large", "android"),
 ]
 STAGGER = 0.3  # seconds between buttons
