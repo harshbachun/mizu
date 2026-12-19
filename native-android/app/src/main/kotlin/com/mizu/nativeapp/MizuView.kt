@@ -42,11 +42,18 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 /** Water surface points (cup units) the adaptive frame rate watches. */
 private val PROBE_UV = doubleArrayOf(0.0, 0.0, 0.6, 0.0, -0.6, 0.0, 0.0, 0.6, 0.0, -0.6, 0.85, 0.0, -0.85, 0.0, 0.0, 0.85, 0.0, -0.85)
-private val PROBE_N = PROBE_UV.size / 2 + 7
+/** Plus the car and g-meter (7) and the HUD's speed and refill button (2). */
+private val PROBE_N = PROBE_UV.size / 2 + 9
 /** Scene px per cm (27) times the scene's zoom on a 1080 px wide screen (2.75). */
 private const val PX_PER_CM = 74.0
-/** Frame interval while nothing moves: 30 fps. */
-private const val CALM_FRAME_NS = 33_333_333L
+/** While nothing moves, look for motion about 30 times a second instead of every vsync. */
+private const val CALM_CHECK_MS = 25L
+/** And redraw anyway once a second, in case something changed that the probes don't see. */
+private const val IDLE_FRAME_NS = 1_000_000_000L
+/** Low-power mode: frames at least this far apart (60 fps, less 2 ms of vsync jitter). */
+private const val LOW_POWER_FRAME_NS = 14_666_667L
+/** Frames to keep drawing after the last motion: the g-meter's trail (18 dots) settling. */
+private const val SETTLE_FRAMES = 18
 
 class MizuView(private val activity: MainActivity) : View(activity), Choreographer.FrameCallback, Controls.Host {
     private val e = Engine
@@ -67,10 +74,15 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private var fillOpen = false
 
     // Adaptive frame rate: a new frame every vsync (90 Hz on the A52) while anything on
-    // screen moves, 30 fps while nothing visibly changes (parked, water still)
+    // screen moves; while nothing visibly changes (parked, water still) no new frames at all,
+    // only a check for motion about 30 times a second and a safety redraw once a second
     private val probe = DoubleArray(PROBE_N)
     private val drawn = DoubleArray(PROBE_N)
     private var lastDrawNs = 0L
+    private var settle = 0
+    private var calm = false
+    /** Battery Saver or a warm phone (set by the activity): no more than 60 fps. */
+    var lowPower = false
     private var touching = false
 
     // Touch: a tap on the cup asks to calibrate
@@ -117,6 +129,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     fun resume() {
         if (running) return
         running = true
+        calm = false
         lastFrameNs = 0L
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -150,7 +163,6 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
-        Choreographer.getInstance().postFrameCallback(this)
         val dtMs = if (lastFrameNs == 0L) 0.0 else (frameTimeNanos - lastFrameNs) / 1e6
         lastFrameNs = frameTimeNanos
         val driving: Boolean
@@ -172,12 +184,30 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
             dialog?.dismiss()
         }
         wasDriving = driving
-        if (dtMs > 0) e.diag.frame(dtMs, e.physMs)
-        if (moving || frameTimeNanos - lastDrawNs >= CALM_FRAME_NS - 2_000_000) {
+        // Frame times only while animating: calm checks come 33 ms apart by design
+        if (dtMs > 0 && !calm) e.diag.frame(dtMs, e.physMs)
+        // The g-meter's trail needs a few more frames to catch up with its dot; a ripple doesn't
+        if (moving && (driving || meterMoved())) settle = SETTLE_FRAMES
+        val sinceDraw = frameTimeNanos - lastDrawNs
+        val draw = (moving || settle > 0 || sinceDraw >= IDLE_FRAME_NS) && !(lowPower && sinceDraw < LOW_POWER_FRAME_NS)
+        if (draw) {
+            if (!moving) settle--
             lastDrawNs = frameTimeNanos
             System.arraycopy(probe, 0, drawn, 0, PROBE_N)
             invalidate()
         }
+        calm = !draw && !moving && settle <= 0
+        if (calm) Choreographer.getInstance().postFrameCallbackDelayed(this, CALM_CHECK_MS)
+        else Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    /** Back to checking every vsync now (a touch, the water panel): don't wait out a calm check. */
+    private fun wake() {
+        if (!running || !calm) return
+        calm = false
+        val ch = Choreographer.getInstance()
+        ch.removeFrameCallback(this)
+        ch.postFrameCallback(this)
     }
 
     /**
@@ -191,7 +221,14 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         val car = e.car
         probe[i++] = car.pitch * 126; probe[i++] = car.roll * 40; probe[i++] = car.heave * 1.7; probe[i++] = car.heading * 20
         val f = e.felt
-        probe[i++] = f.ax * 110; probe[i++] = f.ay * 110; probe[i] = f.az * 63
+        probe[i++] = f.ax * 110; probe[i++] = f.ay * 110; probe[i++] = f.az * 63
+        probe[i++] = hud.kmhShown.toDouble(); probe[i] = if (hud.refillShown) 1.0 else 0.0
+    }
+
+    /** The g-meter dot moved (the probes after the water points and the car's four). */
+    private fun meterMoved(): Boolean {
+        val i = PROBE_UV.size / 2 + 4
+        return abs(probe[i] - drawn[i]) > 0.33 || abs(probe[i + 1] - drawn[i + 1]) > 0.33
     }
 
     /** Anything moved more than a third of a pixel since the last drawn frame, or is moving by itself. */
@@ -229,6 +266,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
+                wake()
                 cupDown = null
                 when {
                     fillOpen -> toggleFill(false) // a tap outside closes the panel, and does nothing else
@@ -266,6 +304,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
         fillHaptic(e.fillMl, next)
         e.setFill(next)
         controls?.setFill(next, fillCaption())
+        wake()
     }
 
     override fun slideEnded() = logFill()
@@ -273,6 +312,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private fun setClear(on: Boolean) {
         renderer.clear = on
         controls?.setClear(on)
+        invalidate()
         e.prefs.edit().putBoolean("clear", on).apply()
         e.diag.log("See-through ${if (on) "on" else "off"}")
     }
@@ -286,6 +326,7 @@ class MizuView(private val activity: MainActivity) : View(activity), Choreograph
     private fun toggleFill(open: Boolean) {
         fillOpen = open
         onFillOpenChanged?.invoke(open)
+        wake()
         controls?.setFillOpen(open, e.fillMl, fillCaption())
         if (!open) logFill()
     }

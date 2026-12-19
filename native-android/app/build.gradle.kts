@@ -22,9 +22,11 @@ android {
         // Android 11+: the full-screen and inset APIs the app uses arrived in 11 (on 10 it crashed at launch)
         minSdk = 30
         targetSdk = 37
-        versionCode = 8
-        versionName = "3.0.3"
+        versionCode = 9
+        versionName = "3.0.4"
     }
+
+    buildFeatures { resValues = true }
 
     // Mizu is in English only: leave out the other languages AppCompat and Material bring
     androidResources { localeFilters += listOf("en") }
@@ -46,6 +48,17 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            resValue("bool", "test_hooks", "false")
+        }
+        debug {
+            resValue("bool", "test_hooks", "true")
+        }
+        // A release build (R8, not debuggable) that still takes the FAKE_SPEED and PERF test
+        // broadcasts, for measuring performance as users get it: gradlew assembleProfile
+        create("profile") {
+            initWith(getByName("release"))
+            resValue("bool", "test_hooks", "true")
+            matchingFallbacks += listOf("release")
         }
     }
 

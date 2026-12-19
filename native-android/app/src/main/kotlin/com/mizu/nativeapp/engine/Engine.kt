@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ApplicationInfo
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.hardware.SensorManager
@@ -17,8 +16,10 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import android.os.Trace
 import android.os.VibrationEffect
 import android.view.InputDevice
+import com.mizu.nativeapp.R
 import com.mizu.nativeapp.sensors.DriveStats
 import com.mizu.nativeapp.sensors.GpsSpeed
 import com.mizu.nativeapp.sensors.MOUNT_NOISY
@@ -56,6 +57,12 @@ fun snapFill(ml: Float): Int {
 }
 /** s a spill episode lasts after the last drop leaves. */
 const val SPILL_HOLD = 0.9
+
+/** Runs `block` as a named section in system traces (atrace / Perfetto: the app's own slices). */
+private inline fun <T> traced(name: String, block: () -> T): T {
+    Trace.beginSection(name)
+    try { return block() } finally { Trace.endSection() }
+}
 
 /**
  * The simulation, apart from any screen: sensors, the car, the water, drops,
@@ -118,7 +125,7 @@ object Engine {
             val now = SystemClock.elapsedRealtimeNanos()
             val dt = if (lastNs == 0L) 0.0 else min(0.1, (now - lastNs) / 1e9)
             lastNs = now
-            synchronized(lock) { step(dt) }
+            traced("mizu.step") { synchronized(lock) { step(dt) } }
             // 120 Hz physics either way (fixed steps); on screen it ticks about every frame, in the background less often
             handler?.postDelayed(this, if (uiCount > 0) 8 else 25)
         }
@@ -163,9 +170,9 @@ object Engine {
         motion.onFirstReading = { main.post { diag.log("Motion sensor on: ${motion.accelerometer?.name ?: "?"}", Diag.Kind.INFO) } }
         gps.onStatus = { s -> diag.log("GPS: ${s.label}", if (s == GpsSpeed.Status.DENIED || s == GpsSpeed.Status.UNAVAILABLE) Diag.Kind.WARN else Diag.Kind.INFO) }
 
-        // Debug builds only: fake a GPS speed for testing on an emulator, whose GPS can't be driven
+        // Debug and profile builds only: fake a GPS speed for testing on an emulator, whose GPS can't be driven
         // adb shell am broadcast -a com.mizu.nativeapp.FAKE_SPEED --ef kmh 60   (−1 = back to real GPS)
-        if (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+        if (app.resources.getBoolean(R.bool.test_hooks)) {
             app.registerReceiver(object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
                     val kmh = i.getFloatExtra("kmh", -1f)
@@ -277,18 +284,20 @@ object Engine {
         val reading = motion.latest()
         val gpsSpeed = fakeSpeed ?: gps.speed
         while (acc >= STEP) {
-            val raw = car.step(STEP, reading, gpsSpeed)
+            val raw = traced("mizu.car") { car.step(STEP, reading, gpsSpeed) }
             felt = calibration.apply(raw, STEP)
             val before = if (spillFrom < 0) water.fraction() else spillFrom
-            val spills = water.step(STEP, felt)
+            val spills = traced("mizu.water") { water.step(STEP, felt) }
             // Rumble once at the start of each spill, on the same step the water leaves
             if (spills.isNotEmpty() && particles.sinceSpill > 0.5) rumble(120, 0.6)
             if (spills.isNotEmpty() && spillFrom < 0) {
                 spillFrom = before
                 diag.log("Spill started at ${kmhText(car.speed)}", Diag.Kind.WARN)
             }
-            particles.spawn(spills, water, STEP)
-            particles.step(STEP, felt, water)
+            traced("mizu.particles") {
+                particles.spawn(spills, water, STEP)
+                particles.step(STEP, felt, water)
+            }
             acc -= STEP
         }
         physMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6

@@ -1,11 +1,15 @@
 package com.mizu.nativeapp
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.WindowInsets
@@ -16,6 +20,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.mizu.nativeapp.engine.Engine
+import com.mizu.nativeapp.ui.Diag
+import kotlin.math.abs
 
 /**
  * Mizu: full screen, portrait only (phone mounts are portrait), screen
@@ -29,6 +35,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var view: MizuView
     private lateinit var root: FrameLayout
     private var night = false
+
+    // Battery Saver on, or the phone running warm: at most 60 frames a second instead of 90+.
+    // The screen is asked for 60 Hz, and the view skips vsyncs where it isn't (Samsung keeps
+    // the A52 at 90 Hz whatever an app asks, so there it draws every other one: 45 fps).
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private var forceLowPower = false
+    private var lowPower: Boolean? = null
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener { updateFrameRate() }
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = updateFrameRate()
+    }
+    /** Profile and debug builds: adb shell am broadcast -a com.mizu.nativeapp.LOW_POWER --ez on true */
+    private val testReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            forceLowPower = i.getBooleanExtra("on", false)
+            updateFrameRate()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,11 +114,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        if (resources.getBoolean(R.bool.test_hooks))
+            registerReceiver(testReceiver, IntentFilter(ACTION_TEST_LOW_POWER), Context.RECEIVER_EXPORTED)
+        power.addThermalStatusListener(mainExecutor, thermalListener)
+        updateFrameRate()
         view.resume()
         DriveService.startIfWanted(this)
     }
 
     override fun onPause() {
+        unregisterReceiver(powerReceiver)
+        if (resources.getBoolean(R.bool.test_hooks)) unregisterReceiver(testReceiver)
+        power.removeThermalStatusListener(thermalListener)
         view.pause()
         super.onPause()
     }
@@ -113,6 +145,25 @@ class MainActivity : AppCompatActivity() {
             night = n
             view.buildControls(root, themed(newConfig))
         }
+    }
+
+    private fun updateFrameRate() {
+        val low = forceLowPower || power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+        if (low == lowPower) return
+        lowPower = low
+        view.lowPower = low
+        val d = display ?: return
+        // 60 Hz if the screen can run at it: Samsung lists only the top rate as a mode and
+        // 60 as its alternative, so ask for the rate (0 = no preference)
+        val m = d.mode
+        val has60 = abs(m.refreshRate - 60f) < 1f ||
+            (Build.VERSION.SDK_INT >= 31 && m.alternativeRefreshRates.any { abs(it - 60f) < 1f })
+        val rate = if (low && has60) 60f else 0f
+        window.attributes = window.attributes.also { it.preferredRefreshRate = rate }
+        if (low) Engine.diag.log(
+            "Battery Saver or a warm phone: at most 60 fps" + if (has60) ", screen asked for 60 Hz" else "",
+            Diag.Kind.INFO)
+        else Engine.diag.log("Frame rate back to the screen's own", Diag.Kind.INFO)
     }
 
     private fun isNight(c: Configuration) = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -136,5 +187,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_PERMISSIONS = 1
+        private const val ACTION_TEST_LOW_POWER = "com.mizu.nativeapp.LOW_POWER"
     }
 }

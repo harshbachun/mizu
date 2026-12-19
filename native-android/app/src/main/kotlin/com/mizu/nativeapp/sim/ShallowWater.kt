@@ -137,29 +137,47 @@ class ShallowWater(private val random: () -> Double = { Random.nextDouble() }) {
         val subs = min(16, max(1, ceil(dt / (CFL * dxp / c)).toInt()))
         val h = dt / subs
 
+        // The hot loop (about 16 000 cell updates a step, 120 steps a second): single
+        // precision like the arrays, every constant worked out once, the arrays in locals.
+        // Double maths with a conversion on every read cost the phone about 0.85 ms a step.
+        val e = eta; val uxs = ux; val uys = uy; val qxs = qx; val qys = qy
+        val xf = XF; val yf = YF; val inner = INNER
+        val push = (h * gp / dxp).toFloat()
+        val bx = (h * axc).toFloat()
+        val by = (h * ayc).toFloat()
+        val damp = (1 + h * TUNE_DAMP).toFloat()
+        val drag = (h * TUNE_DRAG).toFloat()
+        val heF = he.toFloat()
+        val nl = TUNE_NONLINEAR.toFloat()
+        val loF = lo.toFloat()
+        val hiF = hi.toFloat()
+        val k = (h / dxp).toFloat()
         repeat(subs) {
             // Momentum: pressure gradient plus the car's pseudo-force, with friction
-            for (n in XF.indices) {
-                val a = XF[n]
-                var v = ux[a] + h * (-gp * (eta[a + 1] - eta[a]) / dxp - axc)
-                v /= 1 + h * (TUNE_DAMP + TUNE_DRAG * abs(v))
-                ux[a] = v.toFloat()
-                val d = he + TUNE_NONLINEAR * (if (v > 0) eta[a] else eta[a + 1])
-                qx[a] = (v * (if (d < lo) lo else if (d > hi) hi else d)).toFloat()
+            for (n in xf.indices) {
+                val a = xf[n]
+                val ea = e[a]
+                val eb = e[a + 1]
+                var v = uxs[a] - push * (eb - ea) - bx
+                v /= damp + drag * abs(v)
+                uxs[a] = v
+                val d = heF + nl * (if (v > 0) ea else eb)
+                qxs[a] = v * (if (d < loF) loF else if (d > hiF) hiF else d)
             }
-            for (n in YF.indices) {
-                val a = YF[n]
-                var v = uy[a] + h * (-gp * (eta[a + N] - eta[a]) / dxp - ayc)
-                v /= 1 + h * (TUNE_DAMP + TUNE_DRAG * abs(v))
-                uy[a] = v.toFloat()
-                val d = he + TUNE_NONLINEAR * (if (v > 0) eta[a] else eta[a + N])
-                qy[a] = (v * (if (d < lo) lo else if (d > hi) hi else d)).toFloat()
+            for (n in yf.indices) {
+                val a = yf[n]
+                val ea = e[a]
+                val eb = e[a + N]
+                var v = uys[a] - push * (eb - ea) - by
+                v /= damp + drag * abs(v)
+                uys[a] = v
+                val d = heF + nl * (if (v > 0) ea else eb)
+                qys[a] = v * (if (d < loF) loF else if (d > hiF) hiF else d)
             }
             // Continuity: closed walls have q = 0 (those faces are never written)
-            val k = (h / dxp).toFloat()
-            for (n in INNER.indices) {
-                val i = INNER[n]
-                eta[i] -= k * (qx[i] - qx[i - 1] + qy[i] - qy[i - N])
+            for (n in inner.indices) {
+                val i = inner[n]
+                e[i] -= k * (qxs[i] - qxs[i - 1] + qys[i] - qys[i - N])
             }
         }
 

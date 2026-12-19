@@ -22,7 +22,7 @@ import { DriveRecorder, Settings } from './ui/settings'
 import { FILL_MIN, FILL_MAX, FILL_STEP, FILL_DEFAULT, snapFill, fillMark } from './ui/fill'
 
 /** Same version as the Android app, Mizu 水: the two apps change together. */
-const VERSION = '3.0.3'
+const VERSION = '3.0.4'
 
 const STEP = 1 / 120
 const diag = new Diag()

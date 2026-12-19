@@ -43,6 +43,9 @@ const val DASH_TOP = 392f
 private const val NR = 18
 private const val NA = 96
 private const val LIP_SAMPLES = 72
+/** cos and sin of each mesh angle, worked out once instead of 1 824 times a frame. */
+private val COS_A = DoubleArray(NA) { cos(it.toDouble() / NA * PI * 2) }
+private val SIN_A = DoubleArray(NA) { sin(it.toDouble() / NA * PI * 2) }
 
 private const val INK = 0xFF1B2233.toInt()
 private const val DEEP = 0xFF3F8FCF.toInt()
@@ -67,7 +70,10 @@ private fun rgba(r: Int, g: Int, b: Int, a: Double) = Color.argb((a * 255 + 0.5)
  * (cel-style) and painted back to front in one drawVertices call.
  */
 class CupRenderer {
-    /** Debug builds: parts to skip, for measuring their GPU cost (1 scenery, 2 water layer, 4 clip, 8 dash/holder/cup, 16 water). */
+    /**
+     * Debug and profile builds: parts to skip, for measuring their cost (1 scenery, 2 water layer,
+     * 4 clip, 8 dash/holder/cup, 16 water, 32 HUD, 64 water base, 128 waterline, 256 reflections, 512 rim).
+     */
     @Volatile var PERF = 0
     /** Scene height in points: the screen's height at 393 points across. */
     var sceneH = 852f
@@ -99,6 +105,16 @@ class CupRenderer {
     private val verts = FloatArray(NR * NA * 12)
     private val vcols = IntArray(NR * NA * 6)
     private val bodyV = FloatArray(NA * 12)
+    private val lineV = FloatArray(NA * 36)
+    private val lineC = IntArray(NA * 18)
+    private val lineNx = FloatArray(NA)
+    private val lineNy = FloatArray(NA)
+    private val linePaint = Paint()
+    private var lineN = 0
+    private var lineK = 0
+    private var depthShade: LinearGradient? = null
+    private var depthTop = 0f
+    private var depthFloor = 0f
     private val bodyPaint = Paint() // no anti-aliasing: drawVertices
     private val overLip = DoubleArray(LIP_SAMPLES)
     private var tiltU = 0.0
@@ -339,7 +355,7 @@ class CupRenderer {
             // X-ray: the console still sits in front, but you can see the water through it
             drawConsole(it, 0.42)
         }
-        drawRim(c, water)
+        if ((pf and 512) == 0) drawRim(c, water)
         drawDrops(c, particles.drops, behind = false)
         c.restore()
     }
@@ -492,9 +508,8 @@ class CupRenderer {
         for (ri in 0..NR) {
             val r = ri.toDouble() / NR
             for (ai in 0 until NA) {
-                val a = ai.toDouble() / NA * PI * 2
-                val ca = cos(a)
-                val sa = sin(a)
+                val ca = COS_A[ai]
+                val sa = SIN_A[ai]
                 val z = min(cap, water.level + water.height(r * ca * 0.97, r * sa * 0.97))
                 val rr = water.radiusAt(z) * r
                 val i = ri * NA + ai
@@ -519,7 +534,7 @@ class CupRenderer {
         }
         path.close()
         fill.color = MID
-        c.drawPath(path, fill)
+        if ((PERF and 64) == 0) c.drawPath(path, fill)
 
         // Light from upper left, slightly behind
         val lx = -0.42; val ly = 0.5; val lz = 0.76
@@ -564,30 +579,68 @@ class CupRenderer {
         c.drawVertices(Canvas.VertexMode.TRIANGLES, v, verts, 0, null, 0, vcols, 0, null, 0, 0, plain)
 
         // Windscreen reflections: smooth shapes in cup space, bent by the local slope
-        highlight(c, water, -0.12, 0.34, 0.5, 0.13, SHINE, 0.95)
-        highlight(c, water, 0.05, 0.6, 0.3, 0.035, LIGHT, 0.9)
-        highlight(c, water, 0.42, -0.42, 0.12, 0.05, LIGHT, 0.7)
+        if ((PERF and 256) == 0) {
+            highlight(c, water, -0.12, 0.34, 0.5, 0.13, SHINE, 0.95)
+            highlight(c, water, 0.05, 0.6, 0.3, 0.035, LIGHT, 0.9)
+            highlight(c, water, 0.42, -0.42, 0.12, 0.05, LIGHT, 0.7)
+        }
         c.restore() // layer
         c.restore() // clip
 
         // Waterline: on the back wall, or all the way round when the cup is clear
         c.save()
         if (!clear) c.clipPath(opening)
-        stroke.color = rgba(233, 248, 255, 0.9)
-        stroke.strokeWidth = 1.6f
-        path.rewind()
-        var started = false
-        for (k in 0..NA) {
-            val ai = k % NA
-            val a = ai.toDouble() / NA * PI * 2
-            val i = NR * NA + ai
-            if (clear || sin(a) > -0.15) {
-                if (started) path.lineTo(sx[i], sy[i]) else path.moveTo(sx[i], sy[i])
-                started = true
-            } else started = false
-        }
-        c.drawPath(path, stroke)
+        // A ribbon of GPU triangles, its edges fading out over a device pixel (anti-aliasing by
+        // hand). As one stroked path, 564 × 349 px, its outline was rasterised on the CPU and
+        // uploaded to the GPU every frame; as separate line segments the joints showed.
+        if ((PERF and 128) == 0) drawWaterline(c, rgba(233, 248, 255, 0.9), 1.6f)
         c.restore()
+    }
+
+    /** The surface's edge ring (from the mesh), `width` scene points wide; only the back half unless the cup is clear. */
+    private fun drawWaterline(c: Canvas, color: Int, width: Float) {
+        val ring = NR * NA
+        for (ai in 0 until NA) {
+            val p = ring + (ai + NA - 1) % NA
+            val q = ring + (ai + 1) % NA
+            val tx = sx[q] - sx[p]
+            val ty = sy[q] - sy[p]
+            val l = sqrt(tx * tx + ty * ty).let { if (it == 0f) 1f else it }
+            lineNx[ai] = -ty / l
+            lineNy[ai] = tx / l
+        }
+        val feather = 0.5f / zoom
+        val rIn = width / 2 - feather
+        val rOut = width / 2 + feather
+        val clearColor = color and 0x00FFFFFF
+        lineN = 0
+        lineK = 0
+        for (ai in 0 until NA) {
+            val bi = (ai + 1) % NA
+            if (!clear && (SIN_A[ai] <= -0.15 || SIN_A[bi] <= -0.15)) continue
+            band(ai, bi, -rOut, -rIn, clearColor, color)
+            band(ai, bi, -rIn, rIn, color, color)
+            band(ai, bi, rIn, rOut, color, clearColor)
+        }
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, lineN, lineV, 0, null, 0, lineC, 0, null, 0, 0, linePaint)
+    }
+
+    /** One band of the waterline ribbon: offsets o0..o1 across it, colours c0..c1, from ring point a to b. */
+    private fun band(a: Int, b: Int, o0: Float, o1: Float, c0: Int, c1: Int) {
+        var v = lineN
+        var k = lineK
+        val ring = NR * NA
+        val ia = ring + a; val ib = ring + b
+        val ax0 = sx[ia] + lineNx[a] * o0; val ay0 = sy[ia] + lineNy[a] * o0
+        val ax1 = sx[ia] + lineNx[a] * o1; val ay1 = sy[ia] + lineNy[a] * o1
+        val bx0 = sx[ib] + lineNx[b] * o0; val by0 = sy[ib] + lineNy[b] * o0
+        val bx1 = sx[ib] + lineNx[b] * o1; val by1 = sy[ib] + lineNy[b] * o1
+        lineV[v++] = ax0; lineV[v++] = ay0; lineV[v++] = bx0; lineV[v++] = by0; lineV[v++] = bx1; lineV[v++] = by1
+        lineV[v++] = ax0; lineV[v++] = ay0; lineV[v++] = bx1; lineV[v++] = by1; lineV[v++] = ax1; lineV[v++] = ay1
+        lineC[k++] = c0; lineC[k++] = c0; lineC[k++] = c1
+        lineC[k++] = c0; lineC[k++] = c1; lineC[k++] = c1
+        lineN = v
+        lineK = k
     }
 
     /**
@@ -597,9 +650,8 @@ class CupRenderer {
     private fun drawWaterBody(c: Canvas, water: ShallowWater) {
         val rB = water.radiusAt(0.0)
         for (ai in 0 until NA) {
-            val a = ai.toDouble() / NA * PI * 2
-            fx[ai] = px(rB * cos(a))
-            fy[ai] = py(rB * sin(a), 0.0)
+            fx[ai] = px(rB * COS_A[ai])
+            fy[ai] = py(rB * SIN_A[ai], 0.0)
         }
         // Two triangles per strip, drawn by the GPU (as one path its outline was rasterised
         // on the CPU every frame). The fill is opaque, so where front and back strips overlap
@@ -617,11 +669,16 @@ class CupRenderer {
         // Deeper water is darker; light near the surface. Over the body only.
         val topY = py(0.0, water.level)
         val floorY = py(0.0, 0.0) + (rB * S * SIN).toFloat()
-        atop.shader = LinearGradient(
-            0f, topY, 0f, floorY,
-            intArrayOf(rgba(233, 248, 255, 0.18), rgba(233, 248, 255, 0.0), rgba(10, 40, 90, 0.42)),
-            floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP,
-        )
+        // A new gradient only when the level moves (a spill, the slider), not every frame
+        if (depthShade == null || topY != depthTop || floorY != depthFloor) {
+            depthTop = topY; depthFloor = floorY
+            depthShade = LinearGradient(
+                0f, topY, 0f, floorY,
+                intArrayOf(rgba(233, 248, 255, 0.18), rgba(233, 248, 255, 0.0), rgba(10, 40, 90, 0.42)),
+                floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+        atop.shader = depthShade
         c.drawRect(box, atop)
         atop.shader = null
     }

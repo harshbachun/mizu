@@ -68,6 +68,8 @@ class Hud(private val density: Float) {
     /** There's water to refill: the refill button shows. */
     var refillShown = false; private set
     private var kmh = -2
+    /** The speed the gauge shows, km/h (−2 when unknown). */
+    val kmhShown get() = kmh
     private var vignette = 0f
     /** Calibration progress 0..1, or −1 when not calibrating. */
     var calProgress = -1f; private set

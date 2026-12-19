@@ -613,3 +613,39 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
 - **Also:** README and badges to 3.0.3 and 57/57 tests.
 - **Checks:** web tsc, 57/57 tests, build; native clean build, 22/22 tests, lint 44 warnings, no errors, release build. Installed on the A52 as an update (3.0.3, versionCode 8): launches to the main screen, no crashes. APK sha256 `8c786228…`.
 - **Still not checked:** a real drive with the new frame pacing, the chime by ear, the light theme and the opaque cup.
+
+## Optimising what the phone can measure (3.0.4)
+19 Dec. Native 3.0.4 (versionCode 9). Asked for: "optimise everything that can be tested on the app".
+- **How it was measured:** a new `profile` build type (release code with R8, plus the test broadcasts), installed on the A52, on the desk, on USB, see-through cup, dark. Per-thread CPU from `/proc`, frames from `gfxinfo`, an `atrace` per change.
+- **Found:**
+  - **Parked:** 30 frames a second even with nothing moving: the calm mode redrew on a timer.
+  - **A ripple held the screen on:** once that was fixed, every tiny ripple (about 5 a second on a desk) still drew 18 frames meant for the g-meter trail, so it never actually stopped.
+  - **Waterline:** a 564 × 349 px texture was rasterised on the CPU and uploaded every frame: the waterline, drawn as one stroked path (found with new `PERF` bits; removing the stroke removed the upload).
+  - **Water solver:** 0.85 ms a step (10% of a core), from double maths with float↔double conversions on every array read. AOT compiling (`cmd package compile -m speed`) made no difference.
+  - **Main thread:** 1 824 `sin`/`cos` a frame for fixed mesh angles, and a new gradient object a frame for the see-through water's depth shading.
+- **Fixed:**
+  - **Calm frames:** no frames while still, motion checks about 30 times a second, a safety redraw once a second; the 18-frame settle only after the g-meter moves.
+  - **Waterline:** a GPU triangle ribbon with hand-made anti-aliased edges. Drawn as separate lines it showed beads (round ends) or ticks (square ends) at the joints at 3× zoom; the ribbon matches the old line.
+  - **Water solver:** single precision, constants hoisted. A 20 s scripted drive matches the old code to six decimals (fraction, two surface points, rim margin).
+  - **Main thread:** angle tables, and the depth gradient is rebuilt only when the level moves.
+  - **Low power:** with Battery Saver on or the phone warm, at most 60 fps. Samsung ignored both `preferredDisplayModeId` (it lists only the 90 Hz mode to apps) and `preferredRefreshRate`, so the view draws every other vsync instead: 45–48 fps on the A52.
+- **Results (A52, before → after):**
+
+| | Before (3.0.3) | After (3.0.4) |
+|---|---|---|
+| Parked, CPU | 68% (30 fps) | 19–26% (about 6 fps, only when the water ripples) |
+| Parked, opaque cup | not measured | 22% |
+| Driving, fake 60 km/h, CPU | 118% (90 fps) | 105% (90 fps) |
+| Driving, Battery Saver or warm | 118% | 78% (48 fps) |
+| Water step | 0.85 ms | 0.17–0.27 ms |
+| CPU texture uploads per frame | 1 (564 × 349) | 0 (see-through and opaque) |
+
+  Per thread, parked: render 30 → 4%, UI 20 → 8%, physics 12 → 8%. Driving: render 66 → 64%, physics 10 → 6%. Cold start 0.44 s (left as is). Memory about 80 MB PSS, unchanged.
+- **Checked on the A52:** see-through and opaque cups look the same as before (3× zoom on the waterline). The water panel opens at once from a still screen. The release build registers no test receivers, only the Battery Saver one.
+- **Checks:** native 22/22 tests, lint 46 warnings (2 new `InlinedApi` for the receiver flags, harmless on Android 11–12), no errors, release build. APK sha256 `cfb2ef5b…`.
+- **Not checked:**
+  - a real drive (fake speed only)
+  - real Battery Saver or a hot phone: the test broadcast stood in, to leave the phone's settings alone
+  - the light theme: needs the system setting changed
+  - the web app: it wasn't changed (only its version string)
+- **Left alone:** the render thread while driving is still about 7 ms of CPU a frame, spread over about 70 small GPU operations with no single large one. Dropping to 60 fps while driving would cut it by about a third, but 90 fps while driving was the user's choice.
