@@ -8,8 +8,7 @@
   <a href="https://github.com/harshbachun/mizu/releases/latest"><img alt="Release v3.0.3" src="docs/images/badge-release.svg?v=3"></a>
   <a href="#android"><img alt="Android 11+" src="docs/images/badge-android.svg?v=1"></a>
   <a href="native-android"><img alt="Kotlin .kt" src="docs/images/badge-kotlin.svg?v=1"></a>
-  <a href="#development"><img alt="Tests 57/57" src="docs/images/badge-tests.svg?v=3"></a>
-  <a href="LICENSE"><img alt="Licence MIT" src="docs/images/badge-licence.svg?v=1"></a>
+  <a href="LICENSE"><img alt="Licence MIT" src="docs/images/badge-licence.svg?v=2"></a>
 </p>
 
 <img src="docs/images/demo-spill-v2.gif" alt="Mizu demo at night: speeding up to 89 km/h, swerving until water splashes over the rim and the cup drops to 96%, then braking" width="270">
