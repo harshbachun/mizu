@@ -67,3 +67,15 @@ export function onTheme(fn: (t: Theme) => void) {
   listeners.push(fn)
   fn(current)
 }
+
+/** The palettes as shipped, before the preview's design panel changed anything. */
+export const DEFAULT_THEMES: Record<Theme['name'], Theme> = {
+  night: structuredClone(NIGHT),
+  day: structuredClone(DAY),
+}
+
+/** Reset palette `name` to its defaults, then lay `fields` over it (the design panel). */
+export function setThemeFields(name: Theme['name'], fields: Partial<Theme>) {
+  const t = name === 'night' ? NIGHT : DAY
+  Object.assign(t, structuredClone(DEFAULT_THEMES[name]), structuredClone(fields))
+}

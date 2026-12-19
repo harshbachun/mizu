@@ -20,6 +20,7 @@ import { Diag } from './ui/diag'
 import { DriveStats, driveText } from './vehicle/driveStats'
 import { DriveRecorder, Settings } from './ui/settings'
 import { FILL_MIN, FILL_MAX, FILL_STEP, FILL_DEFAULT, snapFill, fillMark } from './ui/fill'
+import { DesignPanel } from './ui/design'
 
 /** Same version as the Android app, Mizu 水: the two apps change together. */
 const VERSION = '3.0.4'
@@ -309,6 +310,10 @@ function fitApp() {
   const c = renderer.canvasEl
   diag.log(`Screen ${appScreen}, canvas ${c.width}×${c.height} (screen ratio ${devicePixelRatio.toFixed(2)})`, 'info')
 }
+
+// Design panel: the home screen's colours, cup position and controls, changed live (saved here)
+const design = new DesignPanel(renderer, screenEl)
+if (!appMode) design.attach(document.querySelector<HTMLElement>('.stage')!, document.getElementById('legend')!, document.getElementById('designBtn') as HTMLButtonElement)
 
 if (appMode) {
   device.dataset.device = 'app'

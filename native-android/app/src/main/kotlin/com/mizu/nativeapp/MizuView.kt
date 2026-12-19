@@ -19,6 +19,7 @@ import com.mizu.nativeapp.engine.Haptics
 import com.mizu.nativeapp.engine.FILL_MAX
 import com.mizu.nativeapp.engine.FILL_MIN
 import com.mizu.nativeapp.render.CupRenderer
+import com.mizu.nativeapp.render.S
 import com.mizu.nativeapp.render.SCENE_W
 import com.mizu.nativeapp.render.Theme
 import com.mizu.nativeapp.ui.Controls
@@ -44,8 +45,8 @@ import kotlin.math.roundToInt
 private val PROBE_UV = doubleArrayOf(0.0, 0.0, 0.6, 0.0, -0.6, 0.0, 0.0, 0.6, 0.0, -0.6, 0.85, 0.0, -0.85, 0.0, 0.0, 0.85, 0.0, -0.85)
 /** Plus the car and g-meter (7) and the HUD's speed and refill button (2). */
 private val PROBE_N = PROBE_UV.size / 2 + 9
-/** Scene px per cm (27) times the scene's zoom on a 1080 px wide screen (2.75). */
-private const val PX_PER_CM = 74.0
+/** Scene px per cm ([S]) times the scene's zoom on a 1080 px wide screen (2.75). */
+private const val PX_PER_CM = S * 2.75
 /** While nothing moves, look for motion about 30 times a second instead of every vsync. */
 private const val CALM_CHECK_MS = 25L
 /** And redraw anyway once a second, in case something changed that the probes don't see. */

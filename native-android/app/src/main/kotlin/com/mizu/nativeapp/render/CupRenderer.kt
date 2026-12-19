@@ -32,12 +32,14 @@ import kotlin.math.sqrt
 
 // Camera: orthographic, looking down at the cup from the driver's seat.
 private const val CX = SCENE_W / 2
-private const val BASE_Y = 676f
-private const val S = 27f // px per cm
+// The user's design of 19 Dec (from the web preview's design panel): cup 87 pt higher and
+// 1.11× bigger, dash 58 pt higher (was 676, 27 px/cm and 392). Same numbers in renderer.ts.
+private const val BASE_Y = 589f
+const val S = 29.97f // px per cm
 private val TILT = 38 * PI / 180
 private val SIN = sin(TILT).toFloat()
 private val COS = cos(TILT).toFloat()
-const val DASH_TOP = 392f
+const val DASH_TOP = 334f
 
 // Water mesh (polar)
 private const val NR = 18

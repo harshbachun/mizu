@@ -6,9 +6,17 @@ import { theme } from './theme'
 import { screenRatio } from './pixels'
 
 // Camera: orthographic, looking down at the cup from the driver's seat.
-const CX = W / 2
-const BASE_Y = 676
-const S = 27 // px per cm
+const MID = W / 2
+/** Where the cup stands and how big it is: the defaults, moved and scaled by [LAYOUT]. */
+const CX0 = W / 2
+// The user's design of 19 Dec, baked in: cup 87 pt higher and 1.11× bigger, dash 58 pt higher
+// (was 676, 27 px/cm and 392). Same numbers in the native CupRenderer.kt.
+const BASE_Y0 = 589
+const S0 = 29.97 // px per cm
+const DASH_TOP0 = 334
+let CX = CX0
+let BASE_Y = BASE_Y0
+let S = S0
 /** Drop sprites: base radius (px) and the pre-rendered stretch factors. */
 const DROP_R = 10
 const DROP_STRETCH = [1, 1.3, 1.7, 2.4]
@@ -17,7 +25,7 @@ const LIP_LAYERS = [[0, 4, 0.4], [0.1, 6, 0.4], [0.2, 8, 0.85]] as const
 const TILT = (38 * Math.PI) / 180
 const SIN = Math.sin(TILT)
 const COS = Math.cos(TILT)
-const DASH_TOP = 392
+let DASH_TOP = DASH_TOP0
 
 // Water mesh (polar)
 const NR = 18
@@ -25,8 +33,12 @@ const NA = 96
 /** Depth bands for painting the surface back to front. */
 const BANDS = 8
 
-const INK = '#1b2233'
-const C = {
+/**
+ * The cup, water and dashboard colours. Mutable: the preview's design panel
+ * (ui/design.ts) changes them live; call Renderer.restyle() after.
+ */
+export const C = {
+  ink: '#1b2233',
   deep: '#3f8fcf',
   mid: '#6db4e8',
   light: '#9dd5f5',
@@ -37,6 +49,29 @@ const C = {
   cupShade: '#d8ccb6',
   cupShade2: '#c8b99f',
   accent: '#e0603f',
+  cupInsideTop: '#e6dcc9',
+  cupInsideMid: '#cfc1a8',
+  cupInsideBottom: '#b9aa8f',
+  dashTop: '#1d2330',
+  dashMid: '#141924',
+  dashBottom: '#0b0e15',
+  console: '#1e2330',
+  holderTrimTop: '#2b3243',
+  holderTrimBottom: '#171b26',
+  holderWellTop: '#010204',
+  holderWellBottom: '#0b0e16',
+  waterline: '#e9f8ff',
+}
+export const DEFAULT_C = { ...C }
+
+/** Moves and sizes for the scene, in scene points (393 across) and a size factor. */
+export const LAYOUT = { cupX: 0, cupY: 0, cupScale: 1, dashY: 0 }
+export const DEFAULT_LAYOUT = { ...LAYOUT }
+function applyLayout() {
+  CX = CX0 + LAYOUT.cupX
+  BASE_Y = BASE_Y0 + LAYOUT.cupY
+  S = S0 * LAYOUT.cupScale
+  DASH_TOP = DASH_TOP0 + LAYOUT.dashY
 }
 
 type Pt = [number, number]
@@ -98,10 +133,17 @@ export class Renderer {
 
   private dashGradient() {
     const g = this.ctx.createLinearGradient(0, DASH_TOP - 30, 0, H)
-    g.addColorStop(0, '#1d2330')
-    g.addColorStop(0.12, '#141924')
-    g.addColorStop(1, '#0b0e15')
+    g.addColorStop(0, C.dashTop)
+    g.addColorStop(0.12, C.dashMid)
+    g.addColorStop(1, C.dashBottom)
     return g
+  }
+
+  /** After changing [C] or [LAYOUT]: rebuild what was drawn from them once. */
+  restyle() {
+    applyLayout()
+    this.dash = this.dashGradient()
+    this.sprites = undefined
   }
 
   /**
@@ -196,7 +238,7 @@ export class Renderer {
     ctx.fillStyle = this.dash
     ctx.beginPath()
     ctx.moveTo(-10, DASH_TOP + 22)
-    ctx.quadraticCurveTo(CX, DASH_TOP - 34, W + 10, DASH_TOP + 22)
+    ctx.quadraticCurveTo(MID, DASH_TOP - 34, W + 10, DASH_TOP + 22)
     ctx.lineTo(W + 10, H + 20)
     ctx.lineTo(-10, H + 20)
     ctx.closePath()
@@ -206,7 +248,7 @@ export class Renderer {
     ctx.lineWidth = 1.2
     ctx.beginPath()
     ctx.moveTo(-10, DASH_TOP + 23)
-    ctx.quadraticCurveTo(CX, DASH_TOP - 33, W + 10, DASH_TOP + 23)
+    ctx.quadraticCurveTo(MID, DASH_TOP - 33, W + 10, DASH_TOP + 23)
     ctx.stroke()
     // Vent slats
     ctx.strokeStyle = 'rgba(255,255,255,0.04)'
@@ -227,16 +269,16 @@ export class Renderer {
     // Raised trim around the opening
     const bez = 0.32 * S
     const trim = ctx.createLinearGradient(0, y - r * S * SIN - bez, 0, y + r * S * SIN + bez)
-    trim.addColorStop(0, '#2b3243')
-    trim.addColorStop(1, '#171b26')
+    trim.addColorStop(0, C.holderTrimTop)
+    trim.addColorStop(1, C.holderTrimBottom)
     ctx.fillStyle = trim
     ctx.beginPath()
     ctx.ellipse(x, y, r * S + bez, (r * S + bez) * SIN, 0, 0, Math.PI * 2)
     ctx.fill()
     // Well, darkest at the far wall
     const g = ctx.createLinearGradient(0, y - r * S * SIN, 0, y + r * S * SIN)
-    g.addColorStop(0, '#010204')
-    g.addColorStop(1, '#0b0e16')
+    g.addColorStop(0, C.holderWellTop)
+    g.addColorStop(1, C.holderWellBottom)
     ctx.fillStyle = g
     ctx.beginPath()
     ctx.ellipse(x, y, r * S, r * S * SIN, 0, 0, Math.PI * 2)
@@ -332,7 +374,7 @@ export class Renderer {
     ctx.stroke()
     ctx.restore()
 
-    ctx.strokeStyle = INK
+    ctx.strokeStyle = C.ink
     ctx.lineWidth = 2.2
     ctx.lineJoin = 'round'
     ctx.stroke(body)
@@ -356,7 +398,7 @@ export class Renderer {
     ctx.closePath()
     ctx.fill()
     // Front half of the trim, drawn over the cup
-    ctx.fillStyle = '#1e2330'
+    ctx.fillStyle = C.console
     ctx.beginPath()
     this.ring(holderR, Z_CONSOLE, Math.PI, Math.PI * 2)
     this.ring(holderR + 0.32, Z_CONSOLE, Math.PI * 2, Math.PI, ctx, false)
@@ -433,9 +475,9 @@ export class Renderer {
     const opening = new Path2D()
     opening.ellipse(ox, oy, rIn * S, rIn * S * SIN, 0, 0, Math.PI * 2)
     const inner = ctx.createLinearGradient(0, oy - rIn * S * SIN, 0, oy + rIn * S * SIN)
-    inner.addColorStop(0, '#e6dcc9')
-    inner.addColorStop(0.5, '#cfc1a8')
-    inner.addColorStop(1, '#b9aa8f')
+    inner.addColorStop(0, C.cupInsideTop)
+    inner.addColorStop(0.5, C.cupInsideMid)
+    inner.addColorStop(1, C.cupInsideBottom)
     ctx.fillStyle = inner
     if (!this.clear) ctx.fill(opening)
 
@@ -574,7 +616,8 @@ export class Renderer {
     // Waterline: on the back wall, or all the way round when the cup is clear
     ctx.save()
     if (!this.clear) ctx.clip(opening)
-    ctx.strokeStyle = 'rgba(233, 248, 255, 0.9)'
+    ctx.strokeStyle = C.waterline
+    ctx.globalAlpha *= 0.9
     ctx.lineWidth = 1.6
     ctx.beginPath()
     let started = false
@@ -708,7 +751,7 @@ export class Renderer {
       ctx.lineWidth = 2
       ctx.stroke()
     } else {
-      ctx.strokeStyle = INK
+      ctx.strokeStyle = C.ink
       ctx.lineWidth = 7
       ctx.stroke()
       ctx.strokeStyle = C.cupLight
@@ -850,7 +893,7 @@ export class Renderer {
     const air = DROP_STRETCH.map((st) =>
       make(2 * R * st + 4, 2 * R + 4, (g) => {
         g.fillStyle = C.mid
-        g.strokeStyle = INK
+        g.strokeStyle = C.ink
         g.lineWidth = R / 5
         g.beginPath()
         g.ellipse(0, 0, R * st, R, 0, 0, Math.PI * 2)

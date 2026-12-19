@@ -649,3 +649,19 @@ The A52 holds a steady 60 fps at full resolution, so there's no need to lower it
   - the light theme: needs the system setting changed
   - the web app: it wasn't changed (only its version string)
 - **Left alone:** the render thread while driving is still about 7 ms of CPU a frame, spread over about 70 small GPU operations with no single large one. Dropping to 60 fps while driving would cut it by about a third, but 90 fps while driving was the user's choice.
+
+## Design panel for the home screen (web preview)
+19 Dec. Web only.
+- **Asked for:** "open the web preview and allow me to fully customise the home page". The user picked a design panel in the preview (over an in-app customise screen or uberdesigner studio).
+- **Built:** `ui/design.ts`. The renderer's colours (`C`, now including the dash, holder, console, cup inside and waterline that were hard-coded) and the cup/dash placement (`LAYOUT`) are live-editable, with `Renderer.restyle()`. The themes take overrides with `setThemeFields`. The on-screen controls move with the CSS `translate` and `scale` properties, so their own transforms and the driving dim still work.
+- **Checked in the preview:** the panel opens in place of the legend. A road colour, a cup size of 1.2 and a speedometer moved 120 px all showed at once, were saved, and survived a reload. ↺ reset the cup size and removed it from the save. Keys typed in the panel don't reach the car. No console errors. Test edits were removed afterwards.
+- **Checks:** tsc, 57/57 tests, build.
+- **Not checked:** Export and Import with real files (the download dialog), the light-theme set, and the iPhone frame.
+
+## The user's design baked in (both apps)
+19 Dec. Native still 3.0.4 (versionCode 9), not released.
+- **Asked for:** bake the settings made in the design panel, push (no release), build the Kotlin app and install it.
+- **The saved design:** `layout` only: `cupY −87`, `cupScale 1.11`, `dashY −58`. The night `stars: 1` equals the default.
+- **Baked:** the cup base 676 → 589, scale 27 → 29.97 px/cm, dash top 392 → 334 (scene points), in `render/renderer.ts` (`BASE_Y0`, `S0`, `DASH_TOP0`) and `render/CupRenderer.kt` (`BASE_Y`, `S`, `DASH_TOP`). The native motion probe's `PX_PER_CM` now follows `S` (×2.75 = 82.4, was 74). The saved design was cleared from the preview's browser so it doesn't apply twice.
+- **Checked:** the preview with no saved design looks the same as with it (Android frame, 412 × 917). On the A52 (scene 393 × 873) the cup and dash sit the same. Tapping the cup still asks to calibrate.
+- **Checks:** web tsc, 57/57 tests, build; native 22/22 tests, lint 46 warnings, no errors, release build. Installed on the A52 over the earlier 3.0.4 (same versionCode). APK sha256 `a3e8d4cf…`.
