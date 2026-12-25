@@ -1,0 +1,67 @@
+# The native iPhone app (native-ios/): build it, run its tests, take pictures of
+# it in the simulator, and make an unsigned .ipa. Nothing is released from here.
+name: iPhone app
+
+on:
+  push:
+    branches: [ios-app]
+    paths: ["native-ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: native-ios
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Build for a phone, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild build -project Mizu.xcodeproj -scheme Mizu -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/phone \
+            CODE_SIGNING_ALLOWED=NO | tee phone.log | grep -E "error:|warning:|BUILD" | sort -u
+          mkdir -p out/Payload
+          cp -R build/phone/Build/Products/Release-iphoneos/Mizu.app out/Payload/
+          (cd out && zip -qry mizu-ios.ipa Payload && rm -r Payload)
+          ls -l out
+
+      - name: Test in the simulator
+        run: |
+          set -o pipefail
+          xcodebuild test -project Mizu.xcodeproj -scheme Mizu -configuration Release ENABLE_TESTABILITY=YES \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|warning:|✔|✘|FRAME COST|TEST|Test run" | sort -u
+
+      - name: Pictures
+        run: bash tools/screenshots.sh build/sim/Build/Products/Release-iphonesimulator/Mizu.app out/pictures
+
+      - name: What went wrong
+        if: failure()
+        run: |
+          mkdir -p out
+          cp *.log out/ 2>/dev/null || true
+          tail -n 60 test.log 2>/dev/null || tail -n 60 phone.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mizu-ios
+          path: native-ios/out
+          retention-days: 14
