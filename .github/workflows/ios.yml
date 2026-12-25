@@ -47,9 +47,10 @@ jobs:
           set -o pipefail
           xcodebuild test -project Mizu.xcodeproj -scheme Mizu -configuration Release ENABLE_TESTABILITY=YES \
             -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/sim \
-            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|warning:|✔|✘|FRAME COST|TEST|Test run" | sort -u
+            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "error:|warning: [^n]|✔|✘|FRAME COST|TEST|Test run|recorded an issue" | sort -u
 
       - name: Pictures
+        if: success() || failure()
         run: bash tools/screenshots.sh build/sim/Build/Products/Release-iphonesimulator/Mizu.app out/pictures
 
       - name: What went wrong

@@ -324,7 +324,8 @@ private func shaken(_ i: Int) -> Vec3 { Vec3(0.4 * G * sin(Double(i) / 6), G, 0.
         let frame = 1.0 / 60
         func rings(_ kmh: Int?, _ seconds: Double) -> Int { (0..<Int((seconds / frame).rounded())).count { _ in w.step(kmh: kmh, frame) } }
         #expect(rings(SpeedWarning.limit - 1, 5) == 0)
-        #expect(w.step(kmh: SpeedWarning.limit, frame))
+        let atLimit = w.step(kmh: SpeedWarning.limit, frame)
+        #expect(atLimit)
         #expect((4...5).contains(rings(120, 6)))
         #expect(rings(SpeedWarning.clear, 3) >= 2 && w.over)
         #expect(rings(SpeedWarning.clear - 1, 3) == 0 && !w.over)
